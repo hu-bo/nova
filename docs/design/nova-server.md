@@ -231,25 +231,24 @@ Idempotency scope 为已验证 owner + operation kind + key，保存请求摘要
 
 ### 6.1 核心数据模型
 
-初期采用稳定 `identity_id -> local user_id` 映射。所有个人资源显式携带 `owner_user_id`；principal 由 Server 验证生成，客户端传 owner 不生效。团队需求获批准后增加 spaces/memberships/resource scope，并迁移授权 predicate，不提前把个人项目解释成团队租户。
+Server 验证身份后，通过 `users.identity_id` 找到自增 `users.id` 并写入 principal。个人资源以该数字 ID 关联所属用户，客户端传 owner 不生效。团队需求获批准后增加 spaces/memberships/resource scope，并迁移授权 predicate，不提前把个人项目解释成团队租户。
 
 | 表/聚合                                | 关键字段                                                                              | 约束与 owner                                                  |
 | -------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `users`                                | id、identity_id、active、必要资料投影                                                 | identity_id 唯一；identity                                    |
+| `users`                                | 自增 id、identity_id、active、必要资料投影                                              | identity_id 唯一；identity                                    |
 | `projects`                             | id、owner、name、deleted_at                                                           | 保留现表并前向升级；projects                                  |
-| `project_bindings`                     | project、revision、runner、workspace、canonical cwd、instruction config、`is_current` | 完整版本，不能拆开更新；projects                              |
+| `project_bindings`                     | project、revision、runner、workspace、canonical cwd、instruction config、`invalidated_at` | 完整版本，不能拆开更新；projects                              |
 | `conversations`                        | owner、mode、project?、context_epoch、active_run_id?、last_event_sequence、updated_at | chat/project 创建语义；conversations                          |
 | `pending_inputs`                       | conversation、input_id、sequence、mode、status、payload refs                          | 唯一顺序，queued/consumed/removed；conversations              |
 | `messages`                             | conversation、message_id、role、blocks JSONB、attachments JSONB、updated_at           | 已提交展示；blocks/attachments 内嵌；conversations            |
 | `context_snapshots`                    | conversation、epoch、summary、model history refs                                      | 模型上下文单独保存，不复用 UI Markdown；conversations         |
 | `conversation_plans`                   | conversation、epoch、完整 TODO                                                        | 清空新 epoch 不读旧计划；conversations                        |
-| `runs`                                 | conversation、state、phase、deadline、budget、worker_id?、lease_until?、updated_at    | 单会话非终态互斥；runs                                        |
+| `runs`                                 | conversation、state、deadline、checkpoint、worker_id?、lease_until?、updated_at    | 单会话非终态互斥；runs                                        |
 | `run_checkpoints` / `tool_calls`       | run、step/batch、call ID、完整参数/结果引用、known outcome                            | checkpoint 可确定恢复阶段；runs                               |
 | `decisions`                            | run、tool_call、kind、scope hash、expires_at、resolution                              | 单表覆盖 single_decision + grant；首个有效回填胜出；decisions |
 | `runner_tokens`                        | owner、token_hash、prev_token_hash?、status、status_changed_at、rotated_at?           | token 高熵、hash lookup、撤销；runners                        |
 | `runners`                              | owner、runner_id、boot_id、registered_at、last_seen、workspace/capabilities           | 唯一有效 owner+runner；runners                                |
 | `runner_connections`                   | runner、gateway、lease_until、replaced_at、revoked                                    | 唯一有效控制连接；runners                                     |
-| `runner_operations`                    | operation_id、run、tool_call、boot、status、result_payload、known_outcome             | 持久化派发关联与回执；runners                                 |
 | `providers` / `model_catalog`          | visibility、owner?、secret ciphertext、model capabilities、config version             | 无明文凭据 DTO；models                                        |
 | `model_invocations`                    | invocation、run、price_version、usage JSONB、cost_micros、reserved_micros?、released? | 幂等计量；models/usage                                        |
 | `ui_events`                            | conversation、sequence、type、payload、occurred_at                                    | 唯一会话 sequence；events                                     |
@@ -269,7 +268,7 @@ Idempotency scope 为已验证 owner + operation kind + key，保存请求摘要
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
 | `users`                                    | `(identity_id)` 唯一                                                                            | -                                                                                         | 稳定身份映射                                                                                                  |
 | `projects`                                 | `(owner_user_id, id)`                                                                           | `owner_user_id`                                                                           | 保留旧主键并加 owner                                                                                          |
-| `project_bindings`                         | `(project_id, revision)` 唯一；`(project_id) WHERE is_current=true` 部分唯一                    | `project_id`、`runner_id`                                                                 | 每项目仅一个当前 binding；历史 revision 保留                                                                  |
+| `project_bindings`                         | `(project_id, revision)` 唯一；`(project_id) WHERE invalidated_at IS NULL` 部分唯一                    | `project_id`、`runner_id`                                                                 | 每项目仅一个当前 binding；历史 revision 保留                                                                  |
 | `conversations`                            | `(owner_user_id, id)`                                                                           | `owner_user_id`、`project_id?`                                                            | `mode=project` 必须有 `project_id`；`mode=chat` 不强制项目                                                    |
 | `pending_inputs`                           | `(conversation_id, sequence)` 唯一；`(conversation_id, input_id)` 唯一                          | `conversation_id`                                                                         | 顺序由 sequence 强制                                                                                          |
 | `messages`                                 | `(conversation_id, message_id)` 唯一                                                            | `conversation_id`                                                                         | blocks 与 attachments 全部内嵌到 `blocks` / `attachments` JSONB                                               |
@@ -281,7 +280,6 @@ Idempotency scope 为已验证 owner + operation kind + key，保存请求摘要
 | `runner_tokens`                            | `(owner_user_id, token_hash)` 唯一索引；`(owner_user_id) WHERE status='active'` 部分唯一        | `owner_user_id`                                                                           | 仅存 hash；明文不落库                                                                                         |
 | `runners`                                  | `(owner_user_id, runner_id)` 唯一                                                               | `owner_user_id`                                                                           | 同一 owner 不允许重名设备                                                                                     |
 | `runner_connections`                       | `(runner_id) WHERE lease_until > now()` 部分唯一                                                | `runner_id`、`gateway_id`                                                                 | 唯一有效控制连接                                                                                              |
-| `runner_operations`                        | `(operation_id)` 主键；`(run_id, tool_call_id)` 索引                                            | `run_id`、`runner_connection_id?`                                                         | `status` + `result_payload` 二合一                                                                            |
 | `messages` / `pending_inputs` 内的附件字段 | （无独立表）                                                                                    | `attachments` JSONB：`[{ kind: "minio" \| "runner_ref", key \| relative_path, summary }]` | 复用现有 MinIO                                                                                                |
 | `providers` / `model_catalog`              | `(owner_user_id?, id)`                                                                          | `owner_user_id?`                                                                          | 全局或私有可见；DTO 脱敏                                                                                      |
 | `model_invocations`                        | `(invocation_id)` 主键；`(run_id, attempt)` 索引                                                | `run_id`、`provider_id`                                                                   | `usage` JSONB + `cost_micros` 内嵌                                                                            |
@@ -301,7 +299,7 @@ Idempotency scope 为已验证 owner + operation kind + key，保存请求摘要
 ### 6.2 不变量由数据库与用例共同保证
 
 1. 每个资源查询包含 owner predicate；关联表采用可行的 `(owner_user_id, resource_id)` 复合唯一键/FK，避免通过跨 owner 的项目、设备、附件形成错误关联。
-2. `project` 模式必须关联自己的项目；普通模式不得因附加 Runner 自动变项目模式。运行期环境由 `conversations.project_id` 关联 `project_bindings WHERE is_current=true` 解析（`runnerId + workspaceId + cwd + instructionsRevision`）；boot/connection 作为运行校验事实另存，不把会话永久绑死某次 TCP 连接。
+2. `project` 模式必须关联自己的项目；普通模式不得因附加 Runner 自动变项目模式。运行期环境由 `conversations.project_id` 关联 `project_bindings WHERE invalidated_at IS NULL` 解析（`runnerId + workspaceId + cwd + instructionsRevision`）；boot/connection 作为运行校验事实另存，不把会话永久绑死某次 TCP 连接。
 3. 项目绑定唯一性仅约束当前有效 binding 的 `(owner, runner, workspace, canonical_cwd)`，并限制每项目一个 current binding；历史 revision 可以保存相同目录。Windows 大小写/路径语义交给 Runner 规范化结果，不能在 Server 盲目 lowercase 所有路径。
 4. 对 runs 建部分唯一索引，限制每 conversation 一个非终态 run；接受任务、消费 input 和更新 active_run 在同事务。waiting/paused/cancelling 仍为非终态，不允许新任务绕过未知运行。
 5. 模型/环境 snapshot 在运行开始固定；配置变化只影响下一次运行。项目文件指令在准备阶段读取，保存已验证文本/hash 与来源 revision，恢复时不悄悄重读成新版本；保留基线文件指令 64 KiB、自定义文本 32 KiB 上限。secret snapshot 保存安全引用及 credential version，不向日志或 UI 输出密文/明文。
@@ -350,7 +348,7 @@ stateDiagram-v2
   cancelled --> [*]
 ```
 
-`state` 表示生命周期，`phase` 表示恢复位置：prepare、model_request、model_committed、tool_batch_prepared、tool_dispatch、tool_results_committed、finalizing。pauseReason 如 RUNNER_OFFLINE、OUTCOME_UNKNOWN、DEPENDENCY_UNAVAILABLE；failureReason/budgetReason 不用含糊 loading 表达。
+`state` 表示生命周期，checkpoint 与 `session_commits` 记录恢复所需的执行事实。运行预算来自冻结的 checkpoint 配置，状态响应按实际原因返回。
 
 所有状态转移校验 state/revision/fence；终态不可自动回到 queued。waiting_decision 保存 continuation 并释放 CPU worker 槽位，但仍保留会话唯一运行资格；决策回填重新取得 fence 继续。多次回填不能多次派发。
 
@@ -542,11 +540,11 @@ Runner 上传沿授权的原设备读取，以流或有界块上传，不能把�
 
 `RemoteExplorer` 入口调用 `runners` 模块的目录列举接口：
 
-1. Server 校验 `conversation.mode=project`、当前 `project_bindings.revision`（`is_current=true`）、Runner 连接代次与 workspace 边界。
+1. Server 校验 `conversation.mode=project`、当前 `project_bindings.revision`（`invalidated_at IS NULL`）、Runner 连接代次与 workspace 边界。
 2. 列出当前 cwd 子项（目录/文件），不下载字节；服务端可一次性 LIST 路径，也可按需递归。
 3. 用户选择路径后，Attachments 用例在该会话 binding 的 workspace 内做规范化路径校验（不允许 `..` 越界、不允许绝对路径），并请求 Runner 对选定路径计算摘要（sha256 + size + mtime）。
 4. 摘要连同 `{ kind: "runner_ref", relative_path, summary }` 一起写入 `messages.attachments` JSONB；不下载字节，不持有对象存储 key。
-5. 执行阶段：模型触发工具调用读取附件，Server 在事务中创建 `runner_operations` intent（含 `(run_id, tool_call_id, runner_ref)` 摘要），通过 `RunnerExecutionPort` 派发；Runner 在原 workspace 内按 `relative_path` 读取，输出/结果照常落 `tool_calls`。
+5. 模型触发工具调用读取附件时，Server 在派发前持久化工具意图，结果通过同一运行的 checkpoint 和增量提交记录。Runner 在绑定的 workspace 内按 `relative_path` 读取。
 
 执行前 Server 再次验证 Runner 连接、workspace、binding revision 与摘要；摘要不一致按"未知结果"处理，禁止按工具名 blanket 放行。Runner 删除或移动文件导致读取失败时，工具结果标记 `OUTCOME_UNKNOWN`，由 Server 决定暂停或转交用户。
 

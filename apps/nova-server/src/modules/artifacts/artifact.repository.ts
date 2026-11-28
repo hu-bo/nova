@@ -58,7 +58,7 @@ export const artifactRepository = defineRepository(({ db, requireTransaction }) 
   /** 冻结字节后、上传前：先持久化摘要/大小/对象键（§7 步骤 4）。 */
   async recordFacts(
     artifactId: string,
-    facts: { sha256: string; size: number; objectKey: string; mimeType: string; preview: ArtifactRow["preview"]; recovery: Record<string, unknown> },
+    facts: { sha256: string; size: number; objectKey: string; mimeType: string; preview: ArtifactRow["preview"] },
   ) {
     requireTransaction();
     await db
@@ -66,30 +66,30 @@ export const artifactRepository = defineRepository(({ db, requireTransaction }) 
       .set({ ...facts, updatedAt: new Date() })
       .where(and(eq(runArtifacts.id, artifactId), eq(runArtifacts.state, "publishing")));
   },
-  async markReady(artifactId: string, recovery: Record<string, unknown>) {
+  async markReady(artifactId: string) {
     requireTransaction();
     const [row] = await db
       .update(runArtifacts)
-      .set({ state: "ready", recovery, updatedAt: new Date() })
+      .set({ state: "ready", updatedAt: new Date() })
       .where(and(eq(runArtifacts.id, artifactId), inArray(runArtifacts.state, ["publishing", "failed"])))
       .returning();
     return row;
   },
-  async markFailed(artifactId: string, error: PublicError, recovery: Record<string, unknown>, facts?: { sha256: string; size: number; mimeType: string }) {
+  async markFailed(artifactId: string, error: PublicError, facts?: { sha256: string; size: number; mimeType: string }) {
     requireTransaction();
     const [row] = await db
       .update(runArtifacts)
-      .set({ state: "failed", error, recovery, ...(facts ? { sha256: facts.sha256, size: facts.size, mimeType: facts.mimeType } : {}), updatedAt: new Date() })
+      .set({ state: "failed", error, ...(facts ? { sha256: facts.sha256, size: facts.size, mimeType: facts.mimeType } : {}), updatedAt: new Date() })
       .where(and(eq(runArtifacts.id, artifactId), eq(runArtifacts.state, "publishing")))
       .returning();
     return row;
   },
-  /** 恢复元数据更新（待核实标记等），不改发布状态。 */
-  async patchRecovery(artifactId: string, recovery: Record<string, unknown>) {
+  async markUploadStarted(artifactId: string) {
     requireTransaction();
+    const now = new Date();
     await db
       .update(runArtifacts)
-      .set({ recovery, updatedAt: new Date() })
+      .set({ uploadStartedAt: now, updatedAt: now })
       .where(eq(runArtifacts.id, artifactId));
   },
   async countReadyForRun(runId: string) {

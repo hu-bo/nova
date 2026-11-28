@@ -45,7 +45,6 @@ export const identityPlugin = fp(
       }
     });
   },
-  // Dev identity can be used without persistence; Casdoor construction requires app.db.
   { name: "identity" },
 );
 

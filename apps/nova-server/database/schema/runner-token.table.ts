@@ -1,5 +1,6 @@
-import { bigint, boolean, index, jsonb, pgTable, text as pgTableText, timestamp, uuid } from "drizzle-orm/pg-core";
-import { productId } from "./product-id.js";
+import { index, jsonb, pgTable, text as pgTableText, timestamp, uuid } from "drizzle-orm/pg-core";
+import { userIdColumn } from "./user-id.js";
+import type { users } from "./user.table.js";
 
 /**
  * Runner token 表:
@@ -13,7 +14,8 @@ export const runnerTokens = pgTable(
   "runner_tokens",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    ownerUserId: uuid("owner_user_id").notNull(),
+    /** Runner 令牌归属用户的 {@link users.id}。 */
+    ownerUserId: userIdColumn("owner_user_id").notNull(),
     tokenHash: pgTableText("token_hash").notNull(),
     tokenCiphertext: pgTableText("token_ciphertext"),
     prevTokenHash: pgTableText("prev_token_hash"),
@@ -34,16 +36,20 @@ export const runnerTokens = pgTable(
 
 /**
  * Runner 设备表:
- * - owner + runnerId 复合唯一; 同一 owner 不允许重名设备。
+ * - 注册事务按用户串行化，并按归属用户和设备标识查找已有记录。
  * - lastSeenAt 由 heartbeat 持续更新, 离线判定阈值由 server 运维常量给出。
  */
 export const runners = pgTable(
   "runners",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    ownerUserId: uuid("owner_user_id").notNull(),
+    /** Runner 注册记录归属用户的 {@link users.id}。 */
+    ownerUserId: userIdColumn("owner_user_id").notNull(),
+    /** Runner 注册时上报的设备标识，用于在同一用户名下识别设备。 */
     runnerId: pgTableText("runner_id").notNull(),
+    /** Runner 上报的本次启动标识。 */
     bootId: pgTableText("boot_id"),
+    /** Runner 注册时上报的首个工作区标识。 */
     workspaceId: pgTableText("workspace_id"),
     capabilities: jsonb("capabilities").$type<readonly string[]>().default([]).notNull(),
     lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),
@@ -52,37 +58,4 @@ export const runners = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index("runners_owner_runner_idx").on(table.ownerUserId, table.runnerId)],
-);
-
-/**
- * Runner operation mailbox: 派发记录 + 持久化回执关联。
- * - status: queued / dispatch_reserved / dispatched / acked / failed / unknown;
- *   dispatch_reserved 之后的同一 operation 不会再次 Execute, 只能 query/reconcile。
- * - resultPayload 由 Gateway 在 durable commit 后写入; ack 阶段可早于此值存在。
- */
-export type RunnerOperationStatus = "queued" | "dispatch_reserved" | "dispatched" | "acked" | "failed" | "unknown";
-
-export const runnerOperations = pgTable(
-  "runner_operations",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    operationId: pgTableText("operation_id").notNull(),
-    runId: productId("run_id", "run").notNull(),
-    toolCallId: pgTableText("tool_call_id").notNull(),
-    boot: pgTableText("boot"),
-    status: pgTableText("status").$type<RunnerOperationStatus>().default("queued").notNull(),
-    payloadHash: pgTableText("payload_hash"),
-    deadlineAt: timestamp("deadline_at", { withTimezone: true }),
-    resultPayload: jsonb("result_payload").$type<Record<string, unknown>>(),
-    knownOutcome: boolean("known_outcome").default(false).notNull(),
-    revision: bigint("revision", { mode: "number" }).default(1).notNull(),
-    dispatchedAt: timestamp("dispatched_at", { withTimezone: true }),
-    acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-  },
-  (table) => [
-    index("runner_operations_run_tool_idx").on(table.runId, table.toolCallId),
-    index("runner_operations_status_idx").on(table.status, table.deadlineAt),
-  ],
 );

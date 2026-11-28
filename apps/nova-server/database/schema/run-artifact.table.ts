@@ -17,11 +17,12 @@ export const runArtifacts = pgTable(
   "run_artifacts",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    /** 归属由 Run→会话链派生；删除 Run 级联清索引（§7 清理段）。 */
+    /** 归属由 {@link runs.id} 所在会话派生，删除 Run 会级联清理产物索引。 */
     runId: productId("run_id", "run")
       .notNull()
       .references(() => runs.id, { onDelete: "cascade" }),
     toolExecutionId: pgTableText("tool_execution_id").notNull(),
+    /** 发布产物时采用的 {@link skillVersions.id}，版本删除后保留产物并清空此引用。 */
     skillVersionId: uuid("skill_version_id").references(() => skillVersions.id, { onDelete: "set null" }),
     name: pgTableText("name").notNull(),
     mimeType: pgTableText("mime_type").notNull(),
@@ -31,8 +32,8 @@ export const runArtifacts = pgTable(
     state: pgTableText("state").$type<ArtifactState>().notNull().default("publishing"),
     /** 预览策略：服务端在发布时按类型矩阵派生，读接口直接返回（单来源，客户端不重算）。 */
     preview: pgTableText("preview").$type<ArtifactPreviewKind>().notNull().default("download"),
-    /** 恢复元数据：上传确认状态、待核实标记、源文件指纹等（§7 崩溃窗口）。 */
-    recovery: jsonb("recovery").$type<Record<string, unknown>>(),
+    /** 写入后，恢复必须先核对已派发的上传。 */
+    uploadStartedAt: timestamp("upload_started_at", { withTimezone: true }),
     error: jsonb("error").$type<PublicError>(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),

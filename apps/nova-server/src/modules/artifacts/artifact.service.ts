@@ -119,7 +119,6 @@ export class ArtifactService {
           objectKey,
           mimeType: mimeType ?? "application/octet-stream",
           preview: preview ?? "download",
-          recovery: { uploadStarted: false, frozenSha256: sha256 },
         }),
       );
     }
@@ -127,7 +126,7 @@ export class ArtifactService {
     // 4) 事务外上传不可变键（幂等：同键同字节）。
     const fresh = await this.artifactOrConflict(row.id);
     await this.transaction(async ({ artifacts }) =>
-      artifacts.patchRecovery(fresh.id, { ...(fresh.recovery ?? {}), uploadStarted: true }),
+      artifacts.markUploadStarted(fresh.id),
     );
     try {
       await this.storage.putObject(fresh.objectKey!, bytes, fresh.mimeType);
@@ -148,7 +147,7 @@ export class ArtifactService {
     // 5) 上传确认后：同事务校验 fence → 标 ready → 释放预留 → 提交 artifact.changed。
     await this.transaction(({ artifacts, settlement }) =>
       settlement.settle(request.claim, { artifactId: fresh.id, state: "ready" }, () =>
-        artifacts.markReady(fresh.id, { uploadConfirmedAt: new Date().toISOString() }).then(() => undefined),
+        artifacts.markReady(fresh.id).then(() => undefined),
       ),
     );
     return { artifactId: fresh.id, sha256, sizeBytes: size, replayed: false };
@@ -171,12 +170,12 @@ export class ArtifactService {
     if (stat && stat.size === row.size) {
       await this.transaction(({ artifacts, settlement }) =>
         settlement.settle(claim, { artifactId: row.id, state: "ready" }, () =>
-          artifacts.markReady(row.id, { reconciledAt: new Date().toISOString() }).then(() => undefined),
+          artifacts.markReady(row.id).then(() => undefined),
         ),
       );
       return true;
     }
-    if (!stat && row.recovery && "uploadStarted" in row.recovery && row.recovery.uploadStarted === true) {
+    if (!stat && row.uploadStartedAt) {
       // NotFound 但旧上传不能确认停止：保留待核实，不重新派发。
       throw new DomainError("EXECUTION_OUTCOME_UNKNOWN", "Object not found and the previous upload is not confirmed stopped", {
         reason: "UPLOAD_OUTCOME_UNKNOWN",
@@ -211,7 +210,7 @@ export class ArtifactService {
     await this.transaction(({ artifacts, settlement }) =>
       settlement.settle(claim, { artifactId: row.id, state: "failed" }, async () => {
         // 记录失败原因；failed 行不再计入额度（§7 窗口表：失败已知 → 释放预留）。
-        await artifacts.markFailed(row.id, error, { failedAt: new Date().toISOString() }, facts);
+        await artifacts.markFailed(row.id, error, facts);
       }),
     );
     throw new DomainError("CONFLICT", error.message, { reason: error.code, artifactId: row.id });

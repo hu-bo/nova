@@ -84,6 +84,7 @@ async function enqueue(
     throw new DomainError("CONFLICT", "Steering cannot change the skill selection", { reason: "SKILL_CHANGE_REQUIRES_NEW_INPUT" });
   const execution = acceptExecution(normalized.configuration, normalized, pinned);
   const signature = fingerprint(normalized);
+  const { mode, blocks, configuration, skill } = normalized;
   if (key) {
     const [previous] = await tx
       .select()
@@ -143,8 +144,8 @@ async function enqueue(
     .values({
       conversationId: conversation.id,
       sequence: (last?.sequence ?? 0n) + 1n,
-      mode: input.mode,
-      payload: { ...normalized, execution },
+      mode,
+      payload: { blocks, configuration, ...(skill ? { skill } : {}), execution },
       idempotencyKey: key ?? null,
       fingerprint: signature,
     })
@@ -186,12 +187,12 @@ export const conversationRepository = defineRepository(
             .where(
               and(
                 eq(conversations.ownerUserId, input.ownerUserId),
-                sql`${conversations.metadata}->>'creationKey'=${input.idempotencyKey}`,
+                eq(conversations.creationKey, input.idempotencyKey),
               ),
             )
             .limit(1);
           if (prior) {
-            if (prior.metadata.creationFingerprint !== signature)
+            if (prior.creationFingerprint !== signature)
               throw new DomainError("CONFLICT", "Idempotency payload changed");
             return prior;
           }
@@ -203,7 +204,9 @@ export const conversationRepository = defineRepository(
             mode: input.mode,
             projectId: input.projectId,
             title: input.title,
-            metadata: { ...input.metadata, creationKey: input.idempotencyKey ?? null, creationFingerprint: signature },
+            creationKey: input.idempotencyKey ?? null,
+            creationFingerprint: input.idempotencyKey ? signature : null,
+            metadata: input.metadata,
           })
           .returning();
         if (!row) throw new Error("Conversation insert failed");
@@ -317,7 +320,7 @@ export const conversationRepository = defineRepository(
         await tx.update(specTaskAttempts).set({ releasedAt: new Date() }).where(and(eq(specTaskAttempts.pendingInputId, row.id), isNull(specTaskAttempts.releasedAt)));
         const [removed] = await tx
           .update(pendingInputs)
-          .set({ status: "removed", removedAt: new Date() })
+          .set({ status: "removed" })
           .where(eq(pendingInputs.id, row.id))
           .returning();
         await journal.append(conversation, {
@@ -352,7 +355,6 @@ export const conversationRepository = defineRepository(
             mode: "steer",
             payload: {
               ...row.payload,
-              mode: "steer",
               configuration: configurationSchema.parse(conversation.metadata.configuration ?? {}),
             },
           })

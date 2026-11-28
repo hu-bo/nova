@@ -10,7 +10,6 @@ export {
   pendingInputs,
   projectBindings,
   projects,
-  runnerOperations,
   runnerTokens,
   runners,
   runs,

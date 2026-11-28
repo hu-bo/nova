@@ -169,7 +169,7 @@ export class NovaRuntime implements RuntimeAdapter {
     if (pinDefaultModel) {
       configuration.modelId = route.model.id;
     }
-    if (!route.model.inputModalities.includes("image")) {
+    if (!route.model.supportsImages) {
       if (command.kind === "start" && command.input.blocks.some((block) => block.type === "image"))
         throw new DomainError("CONFLICT", "Selected model does not support image input", {
           reason: "MODEL_INCOMPATIBLE",

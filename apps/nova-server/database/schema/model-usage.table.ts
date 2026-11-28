@@ -2,6 +2,7 @@ import { bigint, boolean, index, integer, numeric, pgTable, text, timestamp, uui
 import { productId } from "./product-id.js";
 import { conversations } from "./conversation.table.js";
 import { runs } from "./run.table.js";
+import type { modelConfigs } from "./model-config.table.js";
 
 export type ModelUsageStatus = "succeeded" | "failed" | "cancelled" | "timed_out";
 
@@ -9,13 +10,16 @@ export type ModelUsageStatus = "succeeded" | "failed" | "cancelled" | "timed_out
 export const modelUsages = pgTable(
   "model_usages",
   {
+    /** 用量归属的 {@link runs.id}，作为主键保证每次运行只记一笔。 */
     runId: productId("run_id", "run")
       .primaryKey()
       .references(() => runs.id, { onDelete: "cascade" }),
+    /** 该次运行所属的 {@link conversations.id}。 */
     conversationId: productId("conversation_id", "conversation")
       .notNull()
       .references(() => conversations.id, { onDelete: "cascade" }),
     conversationTitle: text("conversation_title").notNull(),
+    /** 运行时的 {@link modelConfigs.id} 快照，账单展示使用同一行记录的模型名称和版本。 */
     modelId: uuid("model_id").notNull(),
     modelName: text("model_name").notNull(),
     modelConfigVersion: integer("model_config_version").notNull(),

@@ -1,8 +1,8 @@
-import { createHash } from "node:crypto";
 import { DomainError } from "../../shared/domain-error.js";
 import type { ServiceTransaction } from "../../shared/scope.js";
 import type { RunnerRepository } from "./runner.repository.js";
 import type { RunnerTokenRepository } from "./runner-token.repository.js";
+import { hashRunnerToken } from "./runner-token.service.js";
 
 export class RunnerRegistrationService {
   constructor(
@@ -19,16 +19,12 @@ export class RunnerRegistrationService {
       workspaces: readonly { workspaceId: string }[];
     },
   ) {
-    const owner = secret.split(".")[0];
-    const candidates = await this.tokens.active(owner && /^[a-f0-9-]{36}$/i.test(owner) ? owner : undefined);
-    const token = candidates.find(
-      (item) =>
-        createHash("sha256")
-          .update(item.ownerUserId + "::" + secret)
-          .digest("hex") === item.tokenHash &&
-        (!item.expiresAt || item.expiresAt.getTime() > Date.now()),
-    );
-    if (!token) return null;
+    const separator = secret.indexOf(".");
+    if (separator < 1) return null;
+    const ownerUserId = secret.slice(0, separator);
+    if (!/^[1-9][0-9]{0,18}$/.test(ownerUserId) || BigInt(ownerUserId) > 9223372036854775807n) return null;
+    const token = await this.tokens.findActiveByHash(ownerUserId, hashRunnerToken(secret, ownerUserId));
+    if (!token || (token.expiresAt && token.expiresAt.getTime() <= Date.now())) return null;
     const runner = await this.transaction(async ({ runners, tokens }) => {
       await runners.lockOwner(token.ownerUserId);
       // Recheck under a row lock: revocation/rotation must not race registration.

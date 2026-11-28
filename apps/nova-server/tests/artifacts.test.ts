@@ -28,7 +28,7 @@ class FakeArtifacts {
       objectKey: partial.objectKey ?? null,
       state: partial.state ?? "publishing",
       preview: partial.preview ?? "download",
-      recovery: partial.recovery ?? null,
+      uploadStartedAt: partial.uploadStartedAt ?? null,
       error: partial.error ?? null,
       createdAt: partial.createdAt ?? new Date(0),
       updatedAt: partial.updatedAt ?? new Date(0),
@@ -54,27 +54,26 @@ class FakeArtifacts {
   }
   async recordFacts(
     artifactId: string,
-    facts: { sha256: string; size: number; objectKey: string; mimeType: string; preview: ArtifactRow["preview"]; recovery: Record<string, unknown> },
+    facts: { sha256: string; size: number; objectKey: string; mimeType: string; preview: ArtifactRow["preview"] },
   ) {
     const row = this.rows.get(artifactId);
     if (row && row.state === "publishing") Object.assign(row, facts);
   }
-  async markReady(artifactId: string, recovery: Record<string, unknown>) {
+  async markReady(artifactId: string) {
     const row = this.rows.get(artifactId);
     if (!row || (row.state !== "publishing" && row.state !== "failed")) return undefined;
     row.state = "ready";
-    row.recovery = recovery;
     return row;
   }
-  async markFailed(artifactId: string, error: PublicError, recovery: Record<string, unknown>, facts?: { sha256: string; size: number; mimeType: string }) {
+  async markFailed(artifactId: string, error: PublicError, facts?: { sha256: string; size: number; mimeType: string }) {
     const row = this.rows.get(artifactId);
     if (!row || row.state !== "publishing") return undefined;
-    Object.assign(row, { state: "failed", error, recovery }, facts ? { sha256: facts.sha256, size: facts.size, mimeType: facts.mimeType } : {});
+    Object.assign(row, { state: "failed", error }, facts ? { sha256: facts.sha256, size: facts.size, mimeType: facts.mimeType } : {});
     return row;
   }
-  async patchRecovery(artifactId: string, recovery: Record<string, unknown>) {
+  async markUploadStarted(artifactId: string) {
     const row = this.rows.get(artifactId);
-    if (row) row.recovery = recovery;
+    if (row) row.uploadStartedAt = new Date();
   }
   async countReadyForRun(runId: string) {
     return [...this.rows.values()].filter((row) => row.runId === runId && row.state === "ready").length;
@@ -267,7 +266,7 @@ test("upload timeout keeps the record pending and does not redispatch on NotFoun
   );
   const row = [...artifacts.rows.values()][0];
   assert.equal(row.state, "publishing");
-  assert.equal(row.recovery?.uploadStarted, true);
+  assert.ok(row.uploadStartedAt);
   // 结果未知时不能把一次失败当作可重新派发依据（此处 failPut 持续，重放仍 OUTCOME_UNKNOWN）。
   await assert.rejects(
     () => service.publish(request(markdown)),

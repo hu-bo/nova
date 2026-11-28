@@ -67,7 +67,6 @@ function providerRow(overrides: Partial<ProviderRow> = {}): ProviderRow {
     credentialCiphertext: null,
     credentialMasked: "masked",
     enabled: true,
-    isPublic: false,
     ownerId: principal.localUserId,
     deletedAt: null,
     createdAt,
@@ -82,12 +81,12 @@ function modelRow(providerId: string, overrides: Partial<ModelRow> = {}): ModelR
     providerId,
     publicName: "existing-model",
     upstreamName: "upstream-model",
-    contextWindow: "32000",
-    maxOutput: "8192",
+    contextWindow: 32000,
+    maxOutput: 8192,
     thinkingLevels: ["low"],
     parallelToolCalls: true,
     reasoningFormat: "deepseek",
-    inputModalities: ["text"],
+    supportsImages: false,
     enabled: true,
     priceIn: "0",
     priceOut: "0",
@@ -116,7 +115,7 @@ function fixture(initialProviders: ProviderRow[] = [], initialModels: ModelRow[]
     async listVisibleModels(owner) {
       return [...models.values()].flatMap((model) => {
         const provider = providers.get(model.providerId);
-        if (!provider?.enabled || !model.enabled || (!provider.isPublic && provider.ownerId !== owner)) return [];
+        if (!provider?.enabled || !model.enabled || (provider.ownerId !== null && provider.ownerId !== owner)) return [];
         return [{ model, provider }];
       });
     },
@@ -141,7 +140,6 @@ function fixture(initialProviders: ProviderRow[] = [], initialModels: ModelRow[]
         adapterId: input.adapterId ?? null,
         credentialCiphertext: input.credentialCiphertext ?? null,
         enabled: input.enabled ?? false,
-        isPublic: input.isPublic ?? false,
         ownerId: input.ownerId ?? null,
       });
       writes.providers++;
@@ -158,7 +156,6 @@ function fixture(initialProviders: ProviderRow[] = [], initialModels: ModelRow[]
         credentialCiphertext:
           patch.credentialCiphertext === undefined ? current.credentialCiphertext : patch.credentialCiphertext,
         enabled: patch.enabled ?? current.enabled,
-        isPublic: patch.isPublic ?? current.isPublic,
         ownerId: patch.ownerId === undefined ? current.ownerId : patch.ownerId,
       });
       writes.providers++;
@@ -184,7 +181,7 @@ function fixture(initialProviders: ProviderRow[] = [], initialModels: ModelRow[]
         thinkingLevels: input.thinkingLevels ?? [],
         parallelToolCalls: input.parallelToolCalls ?? true,
         reasoningFormat: input.reasoningFormat ?? "none",
-        inputModalities: input.inputModalities ?? ["text"],
+        supportsImages: input.supportsImages ?? false,
         enabled: input.enabled ?? false,
         priceIn: input.priceIn ?? "0",
         priceOut: input.priceOut ?? "0",
@@ -231,6 +228,29 @@ function modelInput(providerId: string, extra: Record<string, unknown> = {}) {
     ...extra,
   });
 }
+
+test("window sizes accept the interface bounds and reject values outside them", () => {
+  const base = {
+    publicName: "bounded",
+    providerId: randomUUID(),
+    upstreamName: "bounded-upstream",
+    thinkingLevels: [],
+  };
+  for (const window of [1, 10_000_000]) {
+    assert.equal(
+      createModelBodySchema.safeParse({ ...base, contextWindow: window, maxOutput: window }).success,
+      true,
+      `window ${window} is within the interface bound`,
+    );
+  }
+  for (const window of [0, 10_000_001, 4096.5]) {
+    assert.equal(
+      createModelBodySchema.safeParse({ ...base, contextWindow: window, maxOutput: 1 }).success,
+      false,
+      `window ${window} is outside the integer bound`,
+    );
+  }
+});
 
 test("provider creation derives protocol from the adapter and preserves a custom gateway URL", async () => {
   const input = createProviderBodySchema.parse({
@@ -292,7 +312,7 @@ test("model persistence derives reasoning from the provider instead of the submi
     const expectedFormat = adapterId === "minimax-anthropic" ? "minimax" : adapterId;
     assert.equal(saved.reasoningFormat, expectedFormat, adapterId);
     assert.deepEqual(saved.thinkingLevels, ["low"]);
-    assert.equal(state.models.get(saved.id)?.contextWindow, "32000");
+    assert.equal(state.models.get(saved.id)?.contextWindow, 32000);
   }
 });
 

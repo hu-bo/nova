@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import test from "node:test";
 import Fastify from "fastify";
+import { Client } from "minio";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import { attachmentRoutes } from "../src/modules/attachments/attachment.routes.js";
 import { AttachmentService } from "../src/modules/attachments/attachment.service.js";
@@ -37,7 +39,7 @@ test("attachment upload routes accept the reported JPEG and enforce the same 30 
       throw new Error("Unexpected image read");
     },
     async imageUrl() {
-      throw new Error("Unexpected image URL request");
+      return { url: "https://storage.example/get", expiresAt };
     },
   };
   await app.register(
@@ -84,6 +86,24 @@ test("attachment upload routes accept the reported JPEG and enforce the same 30 
   }
   assert.equal(createUpload.mock.callCount(), 2);
   assert.equal(completeUpload.mock.callCount(), 2);
+});
+
+test("attachments authorize image URLs using the numeric owner", async (t) => {
+  t.mock.method(Client.prototype, "bucketExists", async () => true);
+  const stat = t.mock.method(Client.prototype, "statObject", async () => ({ size: 10 }));
+  t.mock.method(Client.prototype, "presignedGetObject", async (_bucket: string, key: string) =>
+    `https://storage.example/test/${key}`,
+  );
+  const storage = createMinioUploadStorage(
+    { endPoint: "storage.example", port: 443, useSSL: true, accessKey: "test", secretKey: "test", bucket: "test" },
+    () => assert.fail("A valid attachment should use the stubbed storage"),
+  );
+  const key = `uploads/42/${randomUUID()}.png`;
+  const ref = { kind: "object" as const, key };
+  const signed = await storage.resolveImageUrl("42", `https://storage.example/test/${key}`);
+  assert.deepEqual(signed.ref, ref);
+  await assert.rejects(storage.imageUrl("43", ref), { code: "FORBIDDEN" });
+  assert.equal(stat.mock.callCount(), 1);
 });
 
 test("storage rejects oversized upload metadata with the current limit before contacting MinIO", async () => {

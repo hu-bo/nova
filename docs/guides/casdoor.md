@@ -9,7 +9,7 @@ nova-client / model-console → @nova/casdoor/client/react
   → Auth Service /api/apps/nova/oauth/token → {token,user}
 UI → Authorization: Bearer access_token → nova-server
   → @nova/casdoor/server/auth-service → Auth Service /api/me → verified identity
-  → users.identity_id 唯一映射 → Principal.localUserId → 资源 owner predicate
+  → users.identity_id 唯一映射 → users.id → Principal.localUserId → 资源 owner predicate
 ```
 
 历史实现位于 `E:/Project/nova-master/nova-master` 的 `apps/agent-web-ui/src/auth`、`apps/agent-server/src/app/auth-service.ts`。学习结果另存于个人 skill `~/.codex/skills/casdoor-integration/`；项目运行不依赖该技能文件。
@@ -29,7 +29,7 @@ nova-server 声明 `@nova/casdoor: workspace:*`，identity adapter 只将环境�
 - 前端会话保存于本标签页 sessionStorage，刷新页面可恢复，关标签页后清除。两个 UI 使用独立 prefix。业务偏好和 Query cache 不保存 token。
 - SDK 严格要求 pending state，重复 callback 共享交换；OAuth query 完成后清除。React StrictMode 重挂载会重新启动计时器，loading 不卸载回调与工作台。
 - timer、REST 401 和 SSE 401 共享 SDK 刷新。刷新失败或缺少 refresh token 时退出；403 保留会话。退出后返回的旧刷新/回调响应不再恢复身份。
-- local UUID 由数据库生成，不从浏览器/Casdoor id 猜测。唯一 identity_id 保证并发首次访问复用同一用户；upsert 不修改本地 active，保留本地封禁。
+- `users.id` 是数据库自增主键和本地资源归属标识，接口使用其十进制字符串。唯一 `identity_id` 保证并发首次访问复用同一用户。首次访问或显示名变化时写入 `display_name`，保留本地 `active` 状态。
 - `isForbidden` / `isDeleted` 用户拒绝登录；只采纳启用的 role。已验证的 isAdmin/isGlobalAdmin 映射为 admin，业务资源仍按本地 owner 检查。
 - 当前每次请求向 Auth Service 验证，不缓存 token 或 principal，使上游撤销和本地 active 尽快生效。网络、超时和损坏响应返回 503；无效凭据返回 401。
 - 退出/身份变化清空 Query cache，并由身份子树重建释放 SSE 与运行投影。UI 中的角色不作为服务端授权依据。
@@ -37,6 +37,8 @@ nova-server 声明 `@nova/casdoor: workspace:*`，identity adapter 只将环境�
 ## 数据库与部署
 
 运行前向 identity 唯一索引迁移。若已有重复 identity_id，迁移应失败并要求先核实业务资源归属；不能随意删除/合并用户。迁移不连接或修改旧 nova 数据库，部署延续现有 nova-dsh 独立数据库。
+
+自增主键和资源归属改为数字 ID 后，从空库运行迁移再启动服务。重建后重新签发 Runner Token。
 
 配置中心和发布脚本参见 [deployment.md](deployment.md)。配置预检只验证启动配置与导入；真实 SSO 验收需完成正常登录、刷新页面、退出、普通/管理员权限、错误回调及 Auth Service 故障。
 

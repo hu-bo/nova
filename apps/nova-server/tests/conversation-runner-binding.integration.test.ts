@@ -31,7 +31,7 @@ test("conversation runner binding switches directly while the bound runner is of
   for (const file of migrations)
     await pool.query((await readFile(new URL(file, directory), "utf8")).replaceAll('"public".', ""));
 
-  const owner = randomUUID();
+  const owner = "1";
   const oldRunner = randomUUID();
   const newRunner = randomUUID();
   const [project] = await db
@@ -136,7 +136,7 @@ test("conversation runner binding switches directly while the bound runner is of
   await t.test("hides conversations that belong to another owner", async () => {
     const id = await makeConversation();
     await assert.rejects(
-      service.updateBinding(id, randomUUID(), newRunner),
+      service.updateBinding(id, "2", newRunner),
       (error: unknown) => error instanceof DomainError && error.code === "NOT_FOUND",
     );
   });

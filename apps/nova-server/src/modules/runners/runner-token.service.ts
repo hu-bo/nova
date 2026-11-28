@@ -10,7 +10,7 @@ function generateToken(ownerUserId: string): string {
   return ownerUserId + "." + randomBytes(32).toString("base64url");
 }
 
-function hashToken(token: string, ownerUserId: string): string {
+export function hashRunnerToken(token: string, ownerUserId: string): string {
   return createHash("sha256")
     .update(ownerUserId + "::" + token)
     .digest("hex");
@@ -49,7 +49,7 @@ export class RunnerTokenService {
     const tokenCiphertext = this.encrypt(token);
     const created = await this.repository.insert({
       ownerUserId: input.ownerUserId,
-      tokenHash: hashToken(token, input.ownerUserId),
+      tokenHash: hashRunnerToken(token, input.ownerUserId),
       tokenCiphertext,
       label: input.label ?? null,
       capabilities: input.capabilities,
@@ -78,7 +78,7 @@ export class RunnerTokenService {
       const newToken = generateToken(input.ownerUserId);
       const created = await repository.insert({
         ownerUserId: input.ownerUserId,
-        tokenHash: hashToken(newToken, input.ownerUserId),
+        tokenHash: hashRunnerToken(newToken, input.ownerUserId),
         tokenCiphertext: this.encrypt(newToken),
         prevTokenHash: existing.tokenHash,
         label: existing.label,

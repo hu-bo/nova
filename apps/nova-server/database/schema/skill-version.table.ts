@@ -14,6 +14,7 @@ export const skillVersions = pgTable(
   "skill_versions",
   {
     id: uuid("id").defaultRandom().primaryKey(),
+    /** 此不可变版本归属的 {@link skills.id}。 */
     skillId: uuid("skill_id")
       .notNull()
       .references(() => skills.id, { onDelete: "cascade" }),

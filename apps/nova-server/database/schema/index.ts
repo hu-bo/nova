@@ -6,7 +6,7 @@ export { messages } from "./message.table.js";
 export { pendingInputs } from "./pending-input.table.js";
 export { runs } from "./run.table.js";
 export { uiEvents } from "./ui-event.table.js";
-export { runnerTokens, runners, runnerOperations } from "./runner-token.table.js";
+export { runnerTokens, runners } from "./runner-token.table.js";
 export { modelProviders } from "./model-provider.table.js";
 export { modelConfigs } from "./model-config.table.js";
 export { modelUsages } from "./model-usage.table.js";

@@ -343,7 +343,7 @@ sequenceDiagram
 | 发布成功，Run 随后失败或取消                       | 保留已完成的产物，卡片同时展示来源 Run 的结果，不能暗示整项任务通过                            |
 | 技能声明必须交付文件，但 Run 结束前没有 ready 产物 | 宿主结算为交付失败并给出原因，不能只根据模型「已生成」的文字判定成功                           |
 
-产物状态只描述文件发布：`publishing/ready/failed`。执行结果继续读取 `runs.state`，不维护第二套技能运行状态机。未知上传由 publishing 记录及其恢复元数据表达。
+产物状态只描述文件发布：`publishing/ready/failed`。执行结果继续读取 `runs.state`，不维护第二套技能运行状态机。上传结果未知时保留 `publishing`，恢复时通过 `upload_started_at` 判断是否已有上传派发。
 
 下载接口先验证产物所属 Run → 会话 → 当前用户/项目，再签发 URL；不得接受任意 object key 换签名。Markdown、纯文本和允许的图片可以预览；HTML、SVG 等主动内容默认下载。Office、PDF 首版可仅下载，后续按需要加入隔离预览。将产物再次作为模型输入是独立能力，不能假定当前图片输入链路已经支持文档。
 
@@ -357,7 +357,7 @@ sequenceDiagram
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | `skills`                 | UUID、来源 `builtin/platform/runner-global/runner-project`、owner、可空 projectId、来源定位（Runner/workspace/cwd/name）、平台草稿、可空 currentPublishedVersionId、停用标记、编辑 revision | 管理身份；平台草稿可编辑，本地仅保存来源索引，不复制一份可编辑草稿 |
 | `skill_versions`         | UUID、skillId、语义 version、发布正文、解析元数据、执行配置、内容摘要、可空资源清单、createdAt；`UNIQUE(skillId, version)`                                                                  | 不可变执行版本。资源功能上线后才加入对象引用                       |
-| `run_artifacts`          | UUID、runId、toolExecutionId、可空 skillVersionId、name、mimeType、size、sha256、objectKey、state、恢复元数据、错误、时间；`UNIQUE(runId, toolExecutionId)`                                 | 文件索引；归属由 Run/会话确定，避免另外维护可漂移的权限关系        |
+| `run_artifacts`          | UUID、runId、toolExecutionId、可空 skillVersionId、name、mimeType、size、sha256、objectKey、state、uploadStartedAt、错误、时间；`UNIQUE(runId, toolExecutionId)`                                 | 文件索引；归属由 Run/会话确定，避免另外维护可漂移的权限关系        |
 | `pending_inputs.payload` | 请求技能选择 + 经服务端验证的内部版本引用                                                                                                                                                   | 排队期间的版本固定与幂等依据                                       |
 | `Checkpoint.execution`   | 扩展现有已接受执行快照，记录固定技能及 Agent 来源、版本、摘要和正文                                                                                                                         | 执行、审批挂起和恢复使用同一选择，不新增平行快照字段               |
 

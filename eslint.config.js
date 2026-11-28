@@ -19,7 +19,7 @@ const tableOwners = {
   remotes: ["remoteConnections"],
   runners: ["runners", "runnerTokens"],
   // Run execution and conversation commands share an aggregate transaction.
-  runs: ["runs", "conversations", "messages", "pendingInputs", "runnerOperations", "sessionCommits"],
+  runs: ["runs", "conversations", "messages", "pendingInputs", "sessionCommits"],
   skills: ["skills", "skillVersions"],
 };
 const novaModules = Object.keys(tableOwners);

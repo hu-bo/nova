@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
-import { configurationSchema, type Configuration, type SubmitInput } from "@nova/agent-ui-contracts";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { configurationSchema, type Configuration } from "@nova/agent-ui-contracts";
 import { specAcceptanceCriteria } from "@nova/agent-ui-contracts/spec";
 import { conversations, messages, pendingInputs, projects, projectBindings, runs, specs, specRevisions, specTaskAttempts, type Database } from "../../../database/index.js";
 import type { SpecEvidence, SpecTask, SpecTaskCheck } from "../../../database/schema/spec-revision.table.js";
 import { DomainError } from "../../shared/domain-error.js";
 import { createScope, type TransactionOptions } from "../../shared/scope.js";
-import { runJournal } from "../runs/index.js";
+import { queuedInput, runJournal } from "../runs/index.js";
 import { eventWriter } from "../events/index.js";
 import { specSnapshotSchema, taskPlanSchema } from "./spec.schema.js";
 import type { CreateSpecInput, RecordEvidenceInput } from "./spec.schema.js";
@@ -58,22 +58,20 @@ export class SpecService {
       const [project] = await tx.select().from(projects).where(and(eq(projects.id, projectId), eq(projects.ownerUserId, ownerId), isNull(projects.deletedAt))).for("update");
       if (!project) throw new DomainError("NOT_FOUND", "Project not found");
       const creationKey = `sdd:${key}`, signature = hash({ projectId, ...input });
-      const [priorConversation] = await tx.select().from(conversations).where(and(eq(conversations.ownerUserId, ownerId), sql`${conversations.metadata}->>'creationKey' = ${creationKey}`)).limit(1);
+      const [priorConversation] = await tx.select().from(conversations).where(and(eq(conversations.ownerUserId, ownerId), eq(conversations.creationKey, creationKey))).limit(1);
       if (priorConversation) {
-        if (priorConversation.metadata.creationFingerprint !== signature) throw new DomainError("CONFLICT", "Idempotency key reused", { reason: "IDEMPOTENCY_KEY_REUSED" });
+        if (priorConversation.creationFingerprint !== signature) throw new DomainError("CONFLICT", "Idempotency key reused", { reason: "IDEMPOTENCY_KEY_REUSED" });
         const [prior] = await tx.select({ id: specs.id, projectId: specs.projectId, conversationId: specs.conversationId, title: specs.title, currentRevision: specs.currentRevision }).from(specs).where(eq(specs.conversationId, priorConversation.id));
         if (prior) return prior;
       }
-      const [binding] = await tx.select().from(projectBindings).where(and(eq(projectBindings.projectId, projectId), eq(projectBindings.isCurrent, true))).orderBy(desc(projectBindings.revision)).limit(1);
+      const [binding] = await tx.select().from(projectBindings).where(and(eq(projectBindings.projectId, projectId), isNull(projectBindings.invalidatedAt))).limit(1);
       const configuration = configurationSchema.parse({ ...input.configuration, mode: "plan" });
       const metadata = {
         configuration,
         specId: "pending",
         binding: binding ? { id: binding.id, revision: binding.revision, runnerId: binding.runnerId, remoteConnectionId: binding.remoteConnectionId, workspaceId: binding.workspaceId, canonicalCwd: binding.canonicalCwd, instructions: binding.instructions } : null,
-        creationKey,
-        creationFingerprint: signature,
       };
-      const [conversation] = await tx.insert(conversations).values({ ownerUserId: ownerId, mode: "project", projectId, title: input.title, metadata }).returning();
+      const [conversation] = await tx.insert(conversations).values({ ownerUserId: ownerId, mode: "project", projectId, title: input.title, creationKey, creationFingerprint: signature, metadata }).returning();
       if (!conversation) throw new Error("Failed to create specification conversation");
       const conversationId = conversation.id;
       const [spec] = await tx.insert(specs).values({ projectId, conversationId, title: input.title }).returning();
@@ -83,16 +81,16 @@ export class SpecService {
       const brief = input.brief.trim() ? `# ${input.title}\n\n${input.brief.trim()}\n` : `# ${input.title}\n`;
       await tx.insert(specRevisions).values({ specId: spec.id, revision: 1, requirementsMd: brief, taskPlan: [], reviews: {}, evidence: [], createdBy: ownerId });
       if (input.startGeneration) {
-        const payload: SubmitInput & { spec: { kind: "generation"; specId: string; revision: number; stage: "requirements" } } = {
-          mode: "next_run", blocks: [{ id: "text", type: "text", text: input.brief }],
+        const payload = {
+          blocks: [{ id: "text", type: "text", text: input.brief }],
           configuration, spec: { kind: "generation", specId: spec.id, revision: 1, stage: "requirements" },
-        };
+        } satisfies typeof pendingInputs.$inferInsert["payload"];
         const [queued] = await tx.insert(pendingInputs).values({
-          conversationId, sequence: 1n, mode: "next_run", payload, fingerprint: hash(payload),
+          conversationId, sequence: 1n, mode: "next_run", payload, fingerprint: hash({ mode: "next_run", ...payload }),
           idempotencyKey: "initial-requirements:" + spec.id,
         }).returning();
         await this.journal.tx(tx).append(conversation, { runId: null, type: "input.queued", payload: {
-          input: { id: queued!.id, state: "queued", input: { mode: payload.mode, blocks: payload.blocks, configuration } },
+          input: queuedInput(queued!),
         } });
         await this.journal.tx(tx).wake(conversationId, "spec-generation:" + queued!.id);
       }
@@ -249,9 +247,9 @@ export class SpecService {
       const [last] = await tx.select({ sequence: pendingInputs.sequence }).from(pendingInputs).where(eq(pendingInputs.conversationId, conversation.id)).orderBy(desc(pendingInputs.sequence)).limit(1);
       const stageLabel = { requirements: "需求", design: "设计", tasks: "任务" }[stage];
       const generationPrompt = instruction?.trim() || `请根据已确认的规格内容，生成${stageLabel}草稿。`;
-      const payload: SubmitInput & { spec: { kind: "generation"; specId: string; revision: number; stage: Stage } } = { mode: "next_run", blocks: [{ type: "text", id: "spec-generation", text: generationPrompt }], configuration: configurationSchema.parse({ ...(conversation.metadata.configuration ?? {}), ...config, mode: "plan" }), spec: { kind: "generation", specId, revision: expected, stage } };
+      const payload = { blocks: [{ type: "text", id: "spec-generation", text: generationPrompt }], configuration: configurationSchema.parse({ ...(conversation.metadata.configuration ?? {}), ...config, mode: "plan" }), spec: { kind: "generation", specId, revision: expected, stage } } satisfies typeof pendingInputs.$inferInsert["payload"];
       const [input] = await tx.insert(pendingInputs).values({ conversationId: conversation.id, sequence: (last?.sequence ?? 0n) + 1n, mode: "next_run", payload, idempotencyKey, fingerprint: fp }).returning();
-      await this.journal.tx(tx).append(conversation, { runId: null, type: "input.queued", payload: { input: { id: input!.id, state: input!.status, input: { blocks: payload.blocks, mode: payload.mode, configuration: payload.configuration } } } });
+      await this.journal.tx(tx).append(conversation, { runId: null, type: "input.queued", payload: { input: queuedInput(input!) } });
       await this.journal.tx(tx).wake(conversation.id, "spec-generation:" + input!.id);
       return { pendingInputId: input!.id, runId: null };
     });
@@ -291,16 +289,14 @@ export class SpecService {
       if (version.acceptance) throw new DomainError("CONFLICT", "Accepted revision is frozen", { reason: "SPEC_ACCEPTED" });
       const [last] = await tx.select({ sequence: pendingInputs.sequence }).from(pendingInputs).where(eq(pendingInputs.conversationId, conversation.id)).orderBy(desc(pendingInputs.sequence)).limit(1);
       const prompt = `请执行任务 ${task.key}：${task.title}\n\n目标：\n${task.objective}\n${task.designRef ? `\n设计引用（实现须对应此设计章节）：\n${task.designRef}\n` : ""}\n验证检查（请实际运行并记录结果）：\n${task.checks.map((check) => `- ${check.key} ${check.label}: ${check.method.kind === "manual" ? "人工复核" : [check.method.command, ...check.method.args].join(" ")} （覆盖 ${check.criterionIds.join(", ")}）`).join("\n")}\n\n请完成适用的检查，再报告结果。`;
-      const payload: SubmitInput & { spec: { kind: "task"; specId: string; revision: number; taskKey: string; attemptId: string } } = { mode: "next_run", blocks: [{ type: "text", id: "spec-task-" + task.key, text: prompt }], configuration: configurationSchema.parse({ ...(conversation.metadata.configuration ?? {}), ...config, mode: "build" }), spec: { kind: "task", specId, revision: expected, taskKey: task.key, attemptId: randomUUID() } };
+      const attemptId = randomUUID();
+      const payload = { blocks: [{ type: "text", id: "spec-task-" + task.key, text: prompt }], configuration: configurationSchema.parse({ ...(conversation.metadata.configuration ?? {}), ...config, mode: "build" }), spec: { kind: "task", specId, revision: expected, taskKey: task.key, attemptId } } satisfies typeof pendingInputs.$inferInsert["payload"];
       const [input] = await tx.insert(pendingInputs).values({ conversationId: conversation.id, sequence: (last?.sequence ?? 0n) + 1n, mode: "next_run", payload, idempotencyKey: "spec-task:" + key, fingerprint: fp }).returning();
       if (!input) throw new Error("Task queue insert failed");
-      const [attempt] = await tx.insert(specTaskAttempts).values({ specId, revision: expected, taskKey, pendingInputId: input.id, requestKey: key }).returning();
-      if (!attempt) throw new Error("Task attempt insert failed");
-      const taskPayload = { ...payload, spec: { ...payload.spec, attemptId: attempt.id } };
-      await tx.update(pendingInputs).set({ payload: taskPayload }).where(eq(pendingInputs.id, input.id));
-      await this.journal.tx(tx).append(conversation, { runId: null, type: "input.queued", payload: { input: { id: input.id, state: input.status, input: { blocks: payload.blocks, mode: payload.mode, configuration: payload.configuration } } } });
-      await this.journal.tx(tx).wake(conversation.id, "spec-task:" + attempt.id);
-      return { pendingInputId: input.id, attemptId: attempt.id, runId: null };
+      await tx.insert(specTaskAttempts).values({ id: attemptId, specId, revision: expected, taskKey, pendingInputId: input.id, requestKey: key });
+      await this.journal.tx(tx).append(conversation, { runId: null, type: "input.queued", payload: { input: queuedInput(input) } });
+      await this.journal.tx(tx).wake(conversation.id, "spec-task:" + attemptId);
+      return { pendingInputId: input.id, attemptId, runId: null };
     });
   }
 

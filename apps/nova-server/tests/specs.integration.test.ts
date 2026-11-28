@@ -100,7 +100,7 @@ test("spec workflow is revision-safe, idempotent, permission-scoped, and evidenc
   for (const file of migrations)
     await pool.query((await readFile(new URL(file, directory), "utf8")).replaceAll('"public".', ""));
 
-  const ownerId = randomUUID();
+  const ownerId = "1";
   const projectId = randomUUID();
   await db.insert(projects).values({ id: projectId, ownerUserId: ownerId, name: "SDD integration" });
   const service = new SpecService(db);
@@ -116,12 +116,14 @@ test("spec workflow is revision-safe, idempotent, permission-scoped, and evidenc
   assert.equal(initialQueue[0]?.payload.blocks[0]?.type, "text");
   assert.deepEqual(initialQueue[0]?.payload.blocks, [{ id: "text", type: "text", text: firstQuery }]);
   assert.equal(initialQueue[0]?.payload.configuration?.mode, "plan");
+  assert.equal(initialQueue[0]?.mode, "next_run");
+  assert.ok(initialQueue[0] && !("mode" in initialQueue[0].payload));
   const initialConversation = (await db.select().from(conversations).where(eq(conversations.id, started.conversationId)))[0]!;
   assert.equal(initialConversation.metadata.specId, started.id);
   const created = await service.create(projectId, ownerId, { title: "导出", brief: "导出规格内容" }, "create-once");
   assert.deepEqual(await service.create(projectId, ownerId, { title: "导出", brief: "导出规格内容" }, "create-once"), created);
   await assert.rejects(service.get(randomUUID(), created.id, ownerId), (error) => error instanceof DomainError && error.code === "NOT_FOUND");
-  await assert.rejects(service.get(projectId, created.id, randomUUID()), (error) => error instanceof DomainError && error.code === "NOT_FOUND");
+  await assert.rejects(service.get(projectId, created.id, "2"), (error) => error instanceof DomainError && error.code === "NOT_FOUND");
 
   const generation = await service.generate(projectId, created.id, ownerId, 1, "requirements", undefined, undefined, "late-generation");
   const savedInitial = await service.save(projectId, created.id, ownerId, 1, "requirements", requirements("手动保存的当前内容。"));

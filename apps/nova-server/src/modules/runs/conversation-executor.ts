@@ -52,7 +52,8 @@ export class ConversationExecutor {
     await this.deps.eventRetention.retain();
   }
   handle(job: JobRecord) {
-    const task = this.execute(job.aggregateId ?? String(job.payload.conversationId ?? ""));
+    if (!job.aggregateId) throw new Error("Wake job is missing its conversation ID");
+    const task = this.execute(job.aggregateId);
     this.active.add(task);
     void task.finally(() => this.active.delete(task)).catch(() => undefined);
     return task;

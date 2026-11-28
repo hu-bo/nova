@@ -1,6 +1,11 @@
 import { boolean, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { userIdColumn } from "./user-id.js";
+import type { users } from "./user.table.js";
 import { sql } from "drizzle-orm";
 import type { SkillExecutionRequirements, SkillSource } from "@nova/agent-ui-contracts";
+import type { projects } from "./project.table.js";
+import type { runners } from "./runner-token.table.js";
+import type { skillVersions } from "./skill-version.table.js";
 
 /**
  * 技能管理身份表（docs/design/nova-skills.md §8.1）：
@@ -15,12 +20,13 @@ export const skills = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     source: text("source").$type<SkillSource>().notNull(),
-    /** 内置技能随部署登记，无所有者；用户技能归属单一账号。 */
-    ownerUserId: uuid("owner_user_id"),
-    /** 平台项目技能的项目归属；本地来源的项目定位走 runner/workspace/cwd 索引列。 */
+    /** 用户技能归属用户的 {@link users.id}，随部署登记的内置技能为 `null`。 */
+    ownerUserId: userIdColumn("owner_user_id"),
+    /** 平台项目技能所属的 {@link projects.id}。本地来源按 Runner、工作区和目录定位。 */
     projectId: uuid("project_id"),
-    /** 本地来源定位：Runner 设备标识（runners.runner_id）、注册工作区 ID 与相对工作区根的 canonicalCwd 目录。 */
-    runnerId: text("runner_id"),
+    /** 提供该技能的 Runner 注册记录 {@link runners.id}。 */
+    runnerId: uuid("runner_id"),
+    /** 本地项目技能来源的 Runner 工作区标识。 */
     workspaceId: text("workspace_id"),
     relativeCwd: text("relative_cwd"),
     /** frontmatter `name`：小写 kebab-case、≤64，与本地目录/文件名一致；解析派生，不允许另行维护。 */
@@ -32,7 +38,7 @@ export const skills = pgTable(
     draftBody: text("draft_body"),
     draftRequirements: jsonb("draft_requirements").$type<SkillExecutionRequirements>(),
     draftRevision: integer("draft_revision").default(1).notNull(),
-    /** 指向 skill_versions.id；一致性由服务层保证。 */
+    /** 当前发布的 {@link skillVersions.id}，服务层保证版本归属此技能。 */
     currentPublishedVersionId: uuid("current_published_version_id"),
     /** 停用只拒绝新的选择；已接受排队/恢复与历史保持原版本可用（§6 末段）。 */
     disabled: boolean("disabled").default(false).notNull(),
@@ -41,6 +47,8 @@ export const skills = pgTable(
   },
   (table) => [
     // 本地来源唯一索引：两个 Runner 的同名全局技能不是同一资源（§4.3 身份与覆盖）。
+    // 全局技能的 workspace_id/relative_cwd 均为 NULL，库内基线 DDL 以 NULLS NOT DISTINCT 建立
+    // （drizzle 的 uniqueIndex 构建器尚不能表达该选项，声明保持同名同列同谓词）。
     uniqueIndex("skills_local_identity_uidx")
       .on(table.ownerUserId, table.runnerId, table.source, table.workspaceId, table.relativeCwd, table.slug)
       .where(sql`source in ('runner-global', 'runner-project') and owner_user_id is not null`),

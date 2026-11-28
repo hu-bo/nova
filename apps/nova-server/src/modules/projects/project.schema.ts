@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { paginationQuerySchema } from "../../shared/pagination.schema.js";
 import { okEnvelope, success } from "../../shared/response.schema.js";
+import { userIdSchema } from "../../shared/user-id.schema.js";
 
 /**
  * Project DTO (返回):
@@ -10,7 +11,7 @@ import { okEnvelope, success } from "../../shared/response.schema.js";
  */
 export const projectSchema = z.object({
   id: z.string().uuid(),
-  ownerUserId: z.string().uuid(),
+  ownerUserId: userIdSchema,
   name: z.string(),
   createdAt: z.string().datetime(),
   updatedAt: z.string().datetime(),

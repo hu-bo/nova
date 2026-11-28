@@ -1,5 +1,5 @@
 import { createScope, defineRepository } from "../../shared/scope.js";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { projectBindings, projects, type Database } from "../../../database/index.js";
 
 export const projectBindingRepository = defineRepository(({ db, requireTransaction }) => {
@@ -19,16 +19,15 @@ export const projectBindingRepository = defineRepository(({ db, requireTransacti
       const [row] = await db
         .select()
         .from(projectBindings)
-        .where(and(eq(projectBindings.projectId, id), eq(projectBindings.isCurrent, true)))
-        .orderBy(desc(projectBindings.revision))
+        .where(and(eq(projectBindings.projectId, id), isNull(projectBindings.invalidatedAt)))
         .limit(1);
       return row;
     },
     async invalidate(id: string) {
       await db
         .update(projectBindings)
-        .set({ isCurrent: false, invalidatedAt: new Date() })
-        .where(and(eq(projectBindings.projectId, id), eq(projectBindings.isCurrent, true)));
+        .set({ invalidatedAt: new Date() })
+        .where(and(eq(projectBindings.projectId, id), isNull(projectBindings.invalidatedAt)));
     },
     async insert(input: typeof projectBindings.$inferInsert) {
       const [row] = await db.insert(projectBindings).values(input).returning();

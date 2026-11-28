@@ -458,7 +458,7 @@ type RemoteExplorerListing = {
 
 浏览器只持有路径与展示所需的目录条目，不下载字节。用户在 `RemoteExplorer` 中确认后，Server 在该会话 binding 的 workspace 内做规范化校验（禁止 `..` 越界、禁止绝对路径），并由 Runner 对选定路径计算摘要（sha256 + size + mtime）。摘要连同 `{ kind: "runner_ref", relative_path, summary }` 写入 `messages.attachments` JSONB，与消息同事务落库。`RemoteExplorer` 的 `loadDirectory` 回调由 `runners` feature 实现，对接 Server 的 `files`/`files/summary` 接口；运行时配置（`loadDirectory` 来源、AbortSignal、确认回调）由 §4 中的 feature 公开入口提供，组件本身不感知数据源。
 
-执行阶段由模型触发工具读取，Server 在事务中创建 `runner_operations` intent（含 `(run_id, tool_call_id, runner_ref)` 摘要），通过 `RunnerExecutionPort` 派发；Runner 在原 workspace 内按 `relative_path` 读取并照常落 `tool_calls`。执行前再次校验 Runner 连接、workspace、binding revision 与摘要，摘要不一致按工具失败返回，禁止按工具名 blanket 放行。读取失败时 `tool_calls` 保存错误结果。
+模型触发工具读取时，Server 在派发前持久化工具意图。Runner 在绑定的 workspace 内按 `relative_path` 读取，读取结果随运行增量提交。执行前再次校验 Runner 连接、workspace、binding revision 与摘要，校验失败按工具失败返回。
 
 ### 11.3 `kind` 对比与客户端责任
 
@@ -644,7 +644,7 @@ Runner 是用户资源执行的执行者；客户端不与 Runner 直接通信�
 
 | 场景                              | 前端可见                                                                              | 前端行为                                                                                       |
 | --------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Runner 暂时不可达                 | `runs.state=paused`，`pauseReason=RUNNER_OFFLINE`                                     | 状态条文案”设备离线”；不自动取消；保留草稿与 `pending_inputs`；可允许用户继续编辑              |
+| Runner 暂时不可达                 | `runs.state=paused`，状态响应原因为 `RUNNER_OFFLINE`                                     | 状态条文案”设备离线”；不自动取消；保留草稿与 `pending_inputs`；可允许用户继续编辑              |
 | Runner 重新连接                   | Server 推送 `run.state.changed` 事件                                                  | 状态条回到正常；不触发连接重连（连接是浏览器↔Server）；不假装已自动恢复副作用                   |
 | Runner 替换（用户手动）           | 列表展示新设备；旧会话不自动跟进                                                       | 展示”新会话采用新环境”；旧会话在原设备离线时从会话入口直接切换到新设备；在线设备不允许切走                                     |
 | Runner 永久下线                   | Run 按取消、超时或执行错误收口，并带工具错误                                      | 展示可用错误输出；用户决定是否重试                                              |

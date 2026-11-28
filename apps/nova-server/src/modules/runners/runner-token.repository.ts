@@ -8,12 +8,18 @@ export const runnerTokenRepository = defineRepository(({ db, requireTransaction 
   return {
     list: async (owner: string) =>
       db.select().from(runnerTokens).where(eq(runnerTokens.ownerUserId, owner)).orderBy(desc(runnerTokens.createdAt)),
-    active: async (owner?: string) =>
-      db
+    async findActiveByHash(ownerUserId: string, hash: string) {
+      const [row] = await db
         .select()
         .from(runnerTokens)
-        .where(and(eq(runnerTokens.status, "active"), owner ? eq(runnerTokens.ownerUserId, owner) : undefined))
-        .limit(500),
+        .where(and(
+          eq(runnerTokens.ownerUserId, ownerUserId),
+          eq(runnerTokens.status, "active"),
+          eq(runnerTokens.tokenHash, hash),
+        ))
+        .limit(1);
+      return row;
+    },
     async find(id: string) {
       const [row] = await db.select().from(runnerTokens).where(eq(runnerTokens.id, id));
       return row;

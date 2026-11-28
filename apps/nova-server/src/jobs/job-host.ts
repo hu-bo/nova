@@ -91,7 +91,7 @@ export class JobHost {
 
     for (const job of outcome.jobs) {
       if (!this.running) {
-        await fail({ db: this.deps.db, jobId: job.jobId, safeErrorCode: "WORKER_STOPPING", rescheduleAfterSeconds: 1 });
+        await fail({ db: this.deps.db, jobId: job.jobId, attempt: job.attempt, safeErrorCode: "WORKER_STOPPING", rescheduleAfterSeconds: 1 });
         continue;
       }
       const task = this.execute(job)
@@ -105,14 +105,16 @@ export class JobHost {
   private async execute(job: JobRecord): Promise<void> {
     const handler = this.deps.registry.get(job.kind);
     if (!handler) {
-      await fail({ db: this.deps.db, jobId: job.jobId, safeErrorCode: "NO_HANDLER" });
+      await fail({ db: this.deps.db, jobId: job.jobId, attempt: job.attempt, safeErrorCode: "NO_HANDLER" });
       return;
     }
     const leaseHeartbeat = setInterval(
       () => {
+        // 返回 false 表示本轮 attempt 已被新领取取代, 续租被 fencing, 不做补偿.
         void heartbeat({
           db: this.deps.db,
           jobId: job.jobId,
+          attempt: job.attempt,
           leaseSeconds: this.deps.config.workerLeaseSeconds,
         }).catch(() => undefined);
       },
@@ -121,12 +123,14 @@ export class JobHost {
     leaseHeartbeat.unref();
     try {
       await handler(job);
-      await succeed({ db: this.deps.db, jobId: job.jobId });
+      // 零行回执 = 租约过期后任务已被其他 Worker 重新领取; 本轮结果作废, 由新一轮收尾.
+      await succeed({ db: this.deps.db, jobId: job.jobId, attempt: job.attempt });
     } catch (error) {
       const code = error instanceof Error ? error.name : "UNKNOWN";
       await fail({
         db: this.deps.db,
         jobId: job.jobId,
+        attempt: job.attempt,
         safeErrorCode: code,
         rescheduleAfterSeconds: 30,
       });

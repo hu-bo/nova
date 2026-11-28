@@ -3,10 +3,15 @@ import test from "node:test";
 import Fastify from "fastify";
 import fp from "fastify-plugin";
 import { randomUUID } from "node:crypto";
+import { readFile, readdir } from "node:fs/promises";
+import { Pool } from "pg";
+import { createDatabase, users } from "../database/index.js";
 import { loadConfig } from "../src/config.js";
 import { createAuthServiceClient } from "../src/modules/identity/auth-service.js";
+import { createIdentityRepository } from "../src/modules/identity/identity.repository.js";
 import { createCasdoorIdentityVerifier } from "../src/modules/identity/identity.service.js";
 import { identityPlugin } from "../src/modules/identity/index.js";
+import { createProjectRepository } from "../src/modules/projects/project.repository.js";
 import { requirePrincipal, requireRole } from "../src/shared/authorization.js";
 import { registerErrorHandlers } from "../src/plugins/errors.js";
 
@@ -63,7 +68,7 @@ test("verified roles and stable local projection define the principal, preservin
     response({ ...alice, isGlobalAdmin: true, roles: [{ name: "member", isEnabled: true }] }),
   );
   let active = true;
-  const id = randomUUID();
+  const id = 9007199254740993n;
   const identities: string[] = [];
   const verifier = createCasdoorIdentityVerifier(auth, {
     async upsert(identity) {
@@ -72,11 +77,61 @@ test("verified roles and stable local projection define the principal, preservin
     },
   });
   const principals = await Promise.all([verifier.verifyAccessToken("one"), verifier.verifyAccessToken("two")]);
-  assert.deepEqual(principals[0], { identityId: alice.id, localUserId: id, roles: ["member", "admin"] });
-  assert.equal(principals[1]?.localUserId, id);
+  assert.deepEqual(principals[0], { identityId: alice.id, localUserId: id.toString(), roles: ["member", "admin"] });
+  assert.equal(principals[1]?.localUserId, id.toString());
   assert.deepEqual(identities, [alice.id, alice.id]);
   active = false;
   await assert.rejects(verifier.verifyAccessToken("one"), { code: "UNAUTHORIZED" });
+});
+
+const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+
+test("fresh migrations use auto-incrementing user IDs for resource ownership", { skip: !testDatabaseUrl }, async (t) => {
+  if (!testDatabaseUrl) return;
+  const admin = new Pool({ connectionString: testDatabaseUrl });
+  const schemaName = "nova_users_id_test_" + randomUUID().replaceAll("-", "");
+  const scopedUrl = new URL(testDatabaseUrl);
+  scopedUrl.searchParams.set("options", `-c search_path=${schemaName}`);
+  const pool = new Pool({ connectionString: scopedUrl.toString() });
+  t.after(async () => {
+    try {
+      await pool.end();
+      await admin.query(`DROP SCHEMA IF EXISTS "${schemaName}" CASCADE`);
+    } finally {
+      await admin.end();
+    }
+  });
+  await admin.query(`CREATE SCHEMA "${schemaName}"`);
+
+  const directory = new URL("../database/migrations/", import.meta.url);
+  const migrations = (await readdir(directory)).filter((file) => file.endsWith(".sql")).sort();
+  for (const file of migrations)
+    await pool.query((await readFile(new URL(file, directory), "utf8")).replaceAll('"public".', ""));
+
+  const db = createDatabase(pool);
+  const auth = createAuthServiceClient(config, async (_input, init) => {
+    const token = new Headers(init?.headers).get("authorization");
+    if (token === "Bearer alice") return response();
+    if (token === "Bearer renamed-alice") return response({ ...alice, displayName: "Alice updated" });
+    return response({ id: "stable-bob", name: "bob" });
+  });
+  const verifier = createCasdoorIdentityVerifier(auth, createIdentityRepository(db));
+  const [aliceUser, concurrent] = await Promise.all([verifier.verifyAccessToken("alice"), verifier.verifyAccessToken("alice")]);
+  const bobUser = await verifier.verifyAccessToken("bob");
+  const [aliceRow, bobRow] = await db.select().from(users).orderBy(users.id);
+  assert.ok(aliceRow && bobRow && aliceRow.id > 0n && bobRow.id > aliceRow.id);
+  assert.equal(aliceUser.localUserId, aliceRow.id.toString());
+  assert.equal(concurrent.localUserId, aliceUser.localUserId);
+  assert.equal(bobUser.localUserId, bobRow.id.toString());
+  assert.equal(aliceRow.displayName, "Alice");
+  assert.equal((await verifier.verifyAccessToken("renamed-alice")).localUserId, aliceUser.localUserId);
+  assert.equal((await db.query.users.findFirst({ where: (user, { eq }) => eq(user.id, aliceRow.id) }))?.displayName, "Alice updated");
+
+  const projects = createProjectRepository(db);
+  const project = await projects.create({ ownerUserId: aliceUser.localUserId, name: "Alice's project" });
+  assert.equal((await projects.findById({ id: project.id, ownerUserId: aliceUser.localUserId }))?.id, project.id);
+  assert.equal(await projects.findById({ id: project.id, ownerUserId: bobUser.localUserId }), undefined);
+  await assert.rejects(pool.query('SELECT "owner_id" FROM "users"'), { code: "42703" });
 });
 
 test("Fastify keeps public health available, rejects invalid identity and preserves upstream 503", async (t) => {
@@ -85,11 +140,12 @@ test("Fastify keeps public health available, rejects invalid identity and preser
   let upstream = () => response();
   t.mock.method(globalThis, "fetch", async () => upstream());
   // Exercise the real plugin and repository query chain without a network database.
-  const id = randomUUID();
+  const id = 1n;
   await app.register(
     fp(
       async (app) => {
         app.decorate("db", {
+          select: () => ({ from: () => ({ where: async () => [] }) }),
           insert: () => ({
             values: () => ({ onConflictDoUpdate: () => ({ returning: async () => [{ id, active: true }] }) }),
           }),
@@ -110,7 +166,7 @@ test("Fastify keeps public health available, rejects invalid identity and preser
       401,
     );
   const success = await app.inject({ url: "/private", headers: { authorization: "Bearer valid" } });
-  assert.equal(success.json().localUserId, id);
+  assert.equal(success.json().localUserId, id.toString());
   assert.equal((await app.inject({ url: "/admin", headers: { authorization: "Bearer member" } })).statusCode, 403);
   upstream = () => new Response("no", { status: 401 });
   assert.equal((await app.inject({ url: "/private", headers: { authorization: "Bearer rejected" } })).statusCode, 401);

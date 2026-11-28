@@ -150,7 +150,7 @@ export const runJournal = defineRepository(
     },
     async wake(id: string, key: string = randomUUID()) {
       requireTransaction();
-      await enqueue({ db, job: { kind: "run.wake", aggregateId: id, dedupeKey: key, payload: { conversationId: id } } });
+      await enqueue({ db, job: { kind: "run.wake", aggregateId: id, dedupeKey: key, payload: {} } });
     },
   }),
 );
@@ -359,7 +359,6 @@ export class RunRepository {
         workerId,
         leaseUntil: new Date(Date.now() + 30000),
         deadlineAt: new Date(Date.now() + 30 * 60000),
-        budget: configuration.budget ?? {},
         ...checkpointStorage(checkpoint),
         projection: emptyProjection(conversation),
       })
@@ -675,7 +674,7 @@ export class RunRepository {
     for (const id of consumedInputIds) {
       const [input] = await tx
         .update(pendingInputs)
-        .set({ status: "consumed", consumedAt: new Date() })
+        .set({ status: "consumed" })
         .where(and(eq(pendingInputs.id, id), eq(pendingInputs.runId, run.id), eq(pendingInputs.status, "queued")))
         .returning();
       if (
@@ -738,7 +737,7 @@ export class RunRepository {
             blocks.splice(0, blocks.length, ...input.payload.blocks);
             await tx
               .update(pendingInputs)
-              .set({ status: "consumed", consumedAt: new Date() })
+              .set({ status: "consumed" })
               .where(eq(pendingInputs.id, input.id));
             emitted.push({
               runId: run.id,
@@ -1383,7 +1382,6 @@ export class RunRepository {
         checkpointRevision: run.revision,
         workerId: null,
         leaseUntil: null,
-        phase: "finalizing",
         updatedAt: new Date(),
       })
       .where(eq(runs.id, run.id));

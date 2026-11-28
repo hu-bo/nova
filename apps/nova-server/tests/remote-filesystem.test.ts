@@ -74,7 +74,7 @@ test("SSH project bindings persist absolute directories, including /", async () 
       instructionSource: source,
       customPrompt: "custom instructions",
     });
-    const expected = { source, customPrompt: source === "custom" ? "custom instructions" : "" };
+    const expected = source === "custom" ? { source, customPrompt: "custom instructions" } : { source };
     assert.deepEqual(stored.instructions, expected);
     assert.deepEqual(binding.instructions, expected);
   }

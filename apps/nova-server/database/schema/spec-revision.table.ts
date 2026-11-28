@@ -1,5 +1,8 @@
 import { integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { specs } from "./spec.table.js";
+import { userIdColumn } from "./user-id.js";
+import type { users } from "./user.table.js";
+import type { specTaskAttempts } from "./spec-task-attempt.table.js";
 
 export type SpecTaskCheck = {
   key: string;
@@ -23,6 +26,7 @@ export type SpecEvidence = {
   checkKey: string;
   passed: boolean;
   source: "automatic" | "manual" | "carried";
+  /** 产生或被用于登记此证据的 {@link specTaskAttempts.id}。 */
   attemptId?: string;
   toolOperationId?: string;
   fromRevision?: number;
@@ -34,6 +38,7 @@ export type SpecEvidence = {
 export const specRevisions = pgTable(
   "spec_revisions",
   {
+    /** 此修订所属的 {@link specs.id}，删除 Spec 时一并清理。 */
     specId: uuid("spec_id").notNull().references(() => specs.id, { onDelete: "cascade" }),
     revision: integer("revision").notNull(),
     requirementsMd: text("requirements_md").notNull().default(""),
@@ -42,7 +47,8 @@ export const specRevisions = pgTable(
     reviews: jsonb("reviews").$type<Partial<Record<"requirements" | "design" | "tasks", SpecReview>>>().notNull().default({}),
     evidence: jsonb("evidence").$type<SpecEvidence[]>().notNull().default([]),
     acceptance: jsonb("acceptance").$type<{ reviewerId: string; acceptedAt: string; evidenceIds: string[] } | null>(),
-    createdBy: uuid("created_by").notNull(),
+    /** 创建此 Spec 修订的用户的 {@link users.id}。 */
+    createdBy: userIdColumn("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [primaryKey({ columns: [table.specId, table.revision] })],

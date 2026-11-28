@@ -14,7 +14,7 @@ import { createIdentityRepository } from "./identity.repository.js";
 export type Principal = {
   /** 来自 Auth Service 的稳定身份标识(全局长 Entra/Casdoor sub); 唯一 */
   identityId: string;
-  /** 本地 user.id, 首次登录按 identity_id 懒创建 */
+  /** 自增 users.id 的十进制表示 */
   localUserId: string;
   /** 来自 Auth Service 的角色列表(经本地策略计算后); 仅 admin role 等少数场景写入 */
   roles: readonly string[];
@@ -39,7 +39,7 @@ export class UnauthorizedDomainError extends DomainError {
  *   `dev:<userId>:<identityId>` 或共享的 model-console 开发 token。
  * loadConfig 拒绝 production + dev。
  */
-export function createDevIdentityVerifier(): IdentityVerifier {
+export function createDevIdentityVerifier(users: Pick<ReturnType<typeof createIdentityRepository>, "resolveDevUser">): IdentityVerifier {
   return {
     tokenCacheTtlSeconds: 0,
     async verifyAccessToken(token) {
@@ -48,19 +48,17 @@ export function createDevIdentityVerifier(): IdentityVerifier {
       if (token === DEV_MOCK_ACCESS_TOKEN) {
         return {
           identityId: DEV_MOCK_USER.casdoorId,
-          localUserId: DEV_LOCAL_USER_ID,
+          localUserId: await users.resolveDevUser(DEV_LOCAL_USER_ID),
           roles: ["admin"],
         };
       }
       const match = /^dev:(?<user>[a-z0-9-]{1,64}):(?<identity>[a-z0-9-]{1,128})$/i.exec(token);
       if (!match?.groups) throw new UnauthorizedDomainError();
-      const { user: localUserId, identity: identityId } = match.groups as {
-        user: string;
-        identity: string;
-      };
+      const { user, identity: identityId } = match.groups;
+      if (!user || !identityId) throw new UnauthorizedDomainError();
       return {
         identityId,
-        localUserId,
+        localUserId: await users.resolveDevUser(user),
         roles: [],
       };
     },
@@ -69,7 +67,7 @@ export function createDevIdentityVerifier(): IdentityVerifier {
 
 export function createCasdoorIdentityVerifier(
   auth: { verify(token: string): Promise<VerifiedIdentity> },
-  users: { upsert(identity: VerifiedIdentity): Promise<{ id: string; active: boolean }> },
+  users: Pick<ReturnType<typeof createIdentityRepository>, "upsert">,
 ): IdentityVerifier {
   return {
     // Verify with the provider on every request so revocations are immediately visible.
@@ -79,7 +77,7 @@ export function createCasdoorIdentityVerifier(
       const identity = await auth.verify(token);
       const user = await users.upsert(identity);
       if (!user.active) throw new UnauthorizedDomainError("当前账号不可用");
-      return { identityId: identity.identityId, localUserId: user.id, roles: identity.roles };
+      return { identityId: identity.identityId, localUserId: user.id.toString(), roles: identity.roles };
     },
   };
 }
@@ -88,7 +86,8 @@ export function createIdentityVerifier(
   config: Pick<AppConfig, "AUTH_MODE"> & AuthServiceConfig,
   db?: Database,
 ): IdentityVerifier {
-  if (config.AUTH_MODE === "dev") return createDevIdentityVerifier();
-  if (!db) throw new Error("Casdoor identity verification requires a user repository");
-  return createCasdoorIdentityVerifier(createAuthServiceClient(config), createIdentityRepository(db));
+  if (!db) throw new Error("Identity verification requires a user repository");
+  const users = createIdentityRepository(db);
+  if (config.AUTH_MODE === "dev") return createDevIdentityVerifier(users);
+  return createCasdoorIdentityVerifier(createAuthServiceClient(config), users);
 }

@@ -1,10 +1,13 @@
 import { index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { userIdColumn } from "./user-id.js";
+import type { users } from "./user.table.js";
 
 export const remoteConnections = pgTable(
   "remote_connections",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    ownerUserId: uuid("owner_user_id").notNull(),
+    /** 远程连接归属用户的 {@link users.id}。 */
+    ownerUserId: userIdColumn("owner_user_id").notNull(),
     name: text("name").notNull(),
     hostname: text("hostname").notNull(),
     port: integer("port").default(22).notNull(),

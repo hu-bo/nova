@@ -3,11 +3,11 @@ import { productId, randomProductId } from "./product-id.js";
 import type { Snapshot } from "@nova/agent-ui-contracts";
 import type { Checkpoint } from "../../src/modules/runs/runtime-adapter.js";
 import type { StreamState } from "../../src/modules/runs/stream-state.js";
+import type { conversations } from "./conversation.table.js";
 
 /**
  * 运行表:
- * - state 与 phase 严格分离 (见 docs/design/nova-server.md §7.1):
- *   state = 生命周期; phase = 恢复位置 (prepare/model_request/tool_dispatch/...).
+ * - state 记录运行生命周期，checkpoint 和 session_commits 保存恢复所需的执行事实。
  * - 单会话非终态 run 互斥由 runs 部分唯一索引保证 (state IN 非终态集合);
  *   此处不声明唯一索引, 留给后续 migration 阶段补齐。
  * - worker_id/lease_until 表达当前 worker claim; fence 表达单调 token, 防 lease
@@ -25,26 +25,15 @@ export type RunState =
   | "timed_out"
   | "cancelled";
 
-export type RunPhase =
-  | "prepare"
-  | "model_request"
-  | "model_committed"
-  | "tool_batch_prepared"
-  | "tool_dispatch"
-  | "tool_results_committed"
-  | "finalizing";
-
 export const runs = pgTable(
   "runs",
   {
     id: productId("id", "run").default(randomProductId).primaryKey(),
+    /** 发起此运行的 {@link conversations.id}。 */
     conversationId: productId("conversation_id", "conversation").notNull(),
     state: pgTableText("state").$type<RunState>().notNull(),
-    phase: pgTableText("phase").$type<RunPhase>().default("prepare").notNull(),
     deadlineAt: timestamp("deadline_at", { withTimezone: true }),
-    pauseReason: pgTableText("pause_reason"),
     failureReason: pgTableText("failure_reason"),
-    budget: jsonb("budget").$type<Record<string, unknown>>().default({}).notNull(),
     checkpoint: jsonb("checkpoint").$type<Checkpoint>(),
     checkpointMetadata: jsonb("checkpoint_metadata").$type<Omit<Checkpoint, "nativeState" | "executions">>(),
     checkpointRevision: bigint("checkpoint_revision", { mode: "number" }).default(1).notNull(),

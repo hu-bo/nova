@@ -20,7 +20,6 @@ export type JobRecord = {
   aggregateId: string | null;
   dedupeKey: string | null;
   payload: Record<string, unknown>;
-  schemaVersion: number;
   availableAt: Date;
   attempt: number;
   maxAttempts: number;
@@ -66,7 +65,7 @@ export async function claim(input: {
         updated_at = ${now}
     FROM candidates
     WHERE j.id = candidates.id
-    RETURNING j.id, j.kind, j.aggregate_id, j.dedupe_key, j.payload, j.schema_version,
+    RETURNING j.id, j.kind, j.aggregate_id, j.dedupe_key, j.payload,
               j.available_at, j.attempt, j.max_attempts, j.lease_until, j.status,
               j.safe_error_code, j.created_at, j.updated_at
   `);
@@ -75,20 +74,30 @@ export async function claim(input: {
   return claimed.length ? { kind: "claimed", jobs: claimed } : { kind: "empty" };
 }
 
-export async function succeed(input: { db: JobExecutor; jobId: string }): Promise<void> {
-  await input.db.update(jobs).set({ status: "succeeded", updatedAt: sql`now()` }).where(eq(jobs.id, input.jobId));
+/**
+ * 回执按领取轮次 fencing：只接受与本次 claim 的 attempt 一致的 running 行。
+ * 租约过期被重新领取后（attempt 已推进），旧轮次的写回匹配零行并返回 false。
+ */
+export async function succeed(input: { db: JobExecutor; jobId: string; attempt: number }): Promise<boolean> {
+  const rows = await input.db
+    .update(jobs)
+    .set({ status: "succeeded", updatedAt: sql`now()` })
+    .where(and(eq(jobs.id, input.jobId), eq(jobs.status, "running"), eq(jobs.attempt, input.attempt)))
+    .returning({ id: jobs.id });
+  return rows.length > 0;
 }
 
 export async function fail(input: {
   db: JobExecutor;
   jobId: string;
+  attempt: number;
   safeErrorCode: string;
   rescheduleAfterSeconds?: number;
-}): Promise<void> {
+}): Promise<boolean> {
   const availableAt = input.rescheduleAfterSeconds
     ? new Date(Date.now() + input.rescheduleAfterSeconds * 1000)
     : new Date(Date.now() + 30_000);
-  await input.db
+  const rows = await input.db
     .update(jobs)
     .set({
       // dead/queued 取决于行内 attempt 与 max_attempts 的比较, 留在引用类型列的 SQL 片段里.
@@ -98,7 +107,9 @@ export async function fail(input: {
       safeErrorCode: input.safeErrorCode,
       updatedAt: sql`now()`,
     })
-    .where(eq(jobs.id, input.jobId));
+    .where(and(eq(jobs.id, input.jobId), eq(jobs.status, "running"), eq(jobs.attempt, input.attempt)))
+    .returning({ id: jobs.id });
+  return rows.length > 0;
 }
 
 export type EnqueueRequest = {
@@ -106,7 +117,6 @@ export type EnqueueRequest = {
   aggregateId?: string;
   dedupeKey?: string;
   payload: Record<string, unknown>;
-  schemaVersion?: number;
   availableAt?: Date;
   maxAttempts?: number;
 };
@@ -122,7 +132,6 @@ export async function enqueue(input: { db: JobExecutor; job: EnqueueRequest }): 
       aggregateId: input.job.aggregateId ?? null,
       dedupeKey: input.job.dedupeKey ?? null,
       payload: input.job.payload,
-      schemaVersion: input.job.schemaVersion ?? 1,
       availableAt,
       attempt: 0,
       maxAttempts,
@@ -148,7 +157,7 @@ export async function rearmStaleRuns(input: { db: JobExecutor }): Promise<void> 
     INSERT INTO ${sql.identifier(getTableName(jobs))} (${id(jobs.kind)}, ${id(jobs.aggregateId)}, ${id(jobs.dedupeKey)}, ${id(jobs.payload)},
       ${id(jobs.status)}, ${id(jobs.availableAt)}, ${id(jobs.maxAttempts)})
     SELECT 'run.wake', ${conversationId}, 'recover:' || (${runId}) || ':' || ${runs.revision},
-      jsonb_build_object('conversationId', ${conversationId}), 'queued', now(), 5
+      '{}'::jsonb, 'queued', now(), 5
     FROM ${sql.identifier(getTableName(runs))}
     WHERE ${active}
     ON CONFLICT (${id(jobs.kind)}, ${id(jobs.aggregateId)}, ${id(jobs.dedupeKey)}) DO UPDATE SET
@@ -173,7 +182,6 @@ function mapRows(result: unknown): JobRecord[] {
       aggregateId: r.aggregate_id == null ? null : String(r.aggregate_id),
       dedupeKey: r.dedupe_key == null ? null : String(r.dedupe_key),
       payload: (r.payload ?? {}) as Record<string, unknown>,
-      schemaVersion: Number(r.schema_version ?? 1),
       availableAt: new Date(String(r.available_at)),
       attempt: Number(r.attempt ?? 1),
       maxAttempts: Number(r.max_attempts ?? 5),
@@ -186,9 +194,12 @@ function mapRows(result: unknown): JobRecord[] {
   });
 }
 
-export async function heartbeat(input: { db: JobExecutor; jobId: string; leaseSeconds: number }): Promise<void> {
-  await input.db
+/** 续租同样按领取轮次 fencing：旧轮次的续租不得延长新一轮的租约。 */
+export async function heartbeat(input: { db: JobExecutor; jobId: string; attempt: number; leaseSeconds: number }): Promise<boolean> {
+  const rows = await input.db
     .update(jobs)
     .set({ leaseUntil: sql`now() + ${input.leaseSeconds} * interval '1 second'` })
-    .where(and(eq(jobs.id, input.jobId), eq(jobs.status, "running")));
+    .where(and(eq(jobs.id, input.jobId), eq(jobs.status, "running"), eq(jobs.attempt, input.attempt)))
+    .returning({ id: jobs.id });
+  return rows.length > 0;
 }

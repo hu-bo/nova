@@ -32,7 +32,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createUserModelProfilesService } from "../src/modules/model-config/index.js";
 import { createRemoteService } from "../src/modules/remotes/index.js";
 import { createCredentialCipher } from "../src/shared/credential-cipher.js";
-import { DEV_LOCAL_USER_ID, DEV_MOCK_ACCESS_TOKEN } from "@nova/agent-ui-contracts/dev-auth";
+import { DEV_MOCK_ACCESS_TOKEN } from "@nova/agent-ui-contracts/dev-auth";
+import { createIdentityRepository } from "../src/modules/identity/identity.repository.js";
 import type { RunnerSession } from "@nova/runner-sdk";
 import { Pool } from "pg";
 import { and, asc, eq, gt, sql, getTableName } from "drizzle-orm";
@@ -117,7 +118,7 @@ import { buildApp } from "../src/app.js";
 import { loadConfig } from "../src/config.js";
 import { createAppLogger } from "../src/shared/logger.js";
 import { createJobHost } from "../src/jobs/job-registry.js";
-import { claim as claimJobs, enqueue as enqueueJob, rearmStaleRuns } from "../src/jobs/postgres-job-store.js";
+import { claim as claimJobs, enqueue as enqueueJob, fail as failJob, heartbeat as heartbeatJob, rearmStaleRuns, succeed as succeedJob } from "../src/jobs/postgres-job-store.js";
 
 const url = process.env.TEST_DATABASE_URL;
 test("effect state tracks unfinished writes but does not expose unknown terminal outcomes", () => {
@@ -225,48 +226,13 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
   });
   const directory = new URL("../database/migrations/", import.meta.url);
   const migrationFiles = (await readdir(directory)).filter((file) => file.endsWith(".sql")).sort();
-  for (const file of migrationFiles.filter((file) => file < "0006"))
-    await pool.query(await readFile(new URL(file, directory), "utf8"));
-  const owner = randomUUID(),
-    legacyId = randomUUID();
-  await pool.query(
-    "insert into conversations(id,owner_user_id,mode,last_event_sequence,metadata) values($1,$2,'chat',3,$3)",
-    [
-      legacyId,
-      owner,
-      JSON.stringify({
-        runtime: { modelId: null, executionMode: "plan", remoteConnectionId: null, reasoningEffort: null },
-      }),
-    ],
-  );
-  await pool.query("insert into messages(conversation_id,role,blocks,attachments) values($1,'user',$2,$3)", [
-    legacyId,
-    JSON.stringify([{ type: "text", text: "旧消息" }]),
-    JSON.stringify([
-      { kind: "minio", key: "old/key", summary: { mime: "image/png", size: 11, sha256: "a".repeat(64) } },
-    ]),
-  ]);
-  await pool.query("insert into runs(conversation_id,state) values($1,'running')", [legacyId]);
-  const compactMigration = "0017_compact_product_ids.sql";
-  for (const file of migrationFiles.filter((file) => file >= "0006" && file < compactMigration))
+  // 迁移历史已重置为 squash 基线：隔离 schema 只重放基线, 不再演练旧升级链.
+  for (const file of migrationFiles)
     await pool.query((await readFile(new URL(file, directory), "utf8")).replaceAll('"public".', ""));
-  const compactSql = await readFile(new URL(compactMigration, directory), "utf8");
-  await t.test("legacy migration preserves history and compact ID migration requires clearing it", async () => {
-    const [conversation] = (await pool.query(
-      "select metadata, event_floor_sequence from conversations where id=$1", [legacyId],
-    )).rows;
-    const [message] = (await pool.query("select sequence, blocks from messages where conversation_id=$1", [legacyId])).rows;
-    const [run] = (await pool.query("select state from runs where conversation_id=$1", [legacyId])).rows;
-    assert.equal(conversation.metadata.configuration.mode, "plan");
-    assert.equal(conversation.event_floor_sequence, "3");
-    assert.equal(message.sequence, "1");
-    assert.equal(message.blocks[1]?.type, "image");
-    assert.equal(run.state, "failed");
-    await assert.rejects(pool.query(compactSql), { code: "55000" });
-  });
-  await pool.query("truncate conversations, messages, runs cascade");
-  for (const file of migrationFiles.filter((file) => file >= compactMigration))
-    await pool.query(file === compactMigration ? compactSql : (await readFile(new URL(file, directory), "utf8")).replaceAll('"public".', ""));
+  const identities = createIdentityRepository(db);
+  const devSeed = randomUUID();
+  const owner = await identities.resolveDevUser(devSeed);
+  const otherOwner = await identities.resolveDevUser(randomUUID());
   const repository = createRunService(db);
   const eventRetention = createEventRetentionService(db, createConversationEventHeads(db));
   const rawConversations = createConversationRepository(db);
@@ -436,7 +402,7 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
     });
     await app.ready();
     child.after(() => app.close());
-    const headers = { authorization: "Bearer dev:" + owner + ":compact-id-owner" };
+    const headers = { authorization: "Bearer dev:" + devSeed + ":compact-id-owner" };
     const response = await app.inject({ method: "GET", url: "/api/conversations/" + conversation.id + "/snapshot", headers });
     assert.equal(response.statusCode, 200, response.body);
     assert.equal(response.json().data.run.id, run.id);
@@ -449,7 +415,7 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
       .where(eq(schema.jobs.dedupeKey, `recover:${run.id}:${run.revision}`));
     assert.equal(recoveryJob.length, 1);
     assert.equal(recoveryJob[0]?.aggregateId, conversation.id);
-    assert.deepEqual(recoveryJob[0]?.payload, { conversationId: conversation.id });
+    assert.deepEqual(recoveryJob[0]?.payload, {});
     const recovered = await repository.prepare(conversation.id, "compact-id-recovery");
     assert.equal(recovered?.run.id, run.id);
     await repository.finish(claimOf(recovered!), "succeeded");
@@ -1037,6 +1003,39 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
     assert.deepEqual(new Set(result.jobs.map((job) => job.kind)), new Set(["outbox", "attachment.gc"]));
     assert.ok(result.jobs.every((job) => job.attempt === 1 && job.status === "running"));
     assert.equal((await claimJobs({ db, kinds: [], limit: 1, leaseSeconds: 30 })).kind, "empty");
+  });
+  await t.test("job receipts are fenced to the claiming attempt after a re-claim", async () => {
+    const aggregateId = randomUUID();
+    await enqueueJob({ db, job: { kind: "conversation.context-compact", aggregateId, payload: {} } });
+    const first = await claimJobs({ db, kinds: ["conversation.context-compact"], limit: 10, leaseSeconds: 30 });
+    assert.equal(first.kind, "claimed");
+    if (first.kind !== "claimed") return;
+    const round1 = first.jobs.find((job) => job.aggregateId === aggregateId);
+    assert.ok(round1 && round1.attempt === 1);
+    // 租约到期后被第二轮领取, attempt 推进到 2.
+    await pool.query("update jobs set lease_until = now() - interval '1 second' where id = $1", [round1.jobId]);
+    const second = await claimJobs({ db, kinds: ["conversation.context-compact"], limit: 10, leaseSeconds: 30 });
+    assert.equal(second.kind, "claimed");
+    if (second.kind !== "claimed") return;
+    const round2 = second.jobs.find((job) => job.aggregateId === aggregateId);
+    assert.ok(round2 && round2.attempt === 2);
+    // 第一轮三种回执都匹配 id + running + attempt, 对新轮次全部零行.
+    assert.equal(await heartbeatJob({ db, jobId: round1.jobId, attempt: round1.attempt, leaseSeconds: 600 }), false);
+    assert.equal(await succeedJob({ db, jobId: round1.jobId, attempt: round1.attempt }), false);
+    assert.equal(await failJob({ db, jobId: round1.jobId, attempt: round1.attempt, safeErrorCode: "STALE" }), false);
+    const [stillRunning] = (await pool.query(
+      "select status, attempt, safe_error_code, lease_until > now() + interval '60 second' as extended from jobs where id = $1",
+      [round1.jobId],
+    )).rows;
+    assert.equal(stillRunning.status, "running");
+    assert.equal(stillRunning.attempt, 2);
+    assert.equal(stillRunning.safe_error_code, null, "stale failure must not overwrite the error code");
+    assert.equal(stillRunning.extended, false, "stale heartbeat must not extend the new lease");
+    // 第二轮仍可正常收尾.
+    assert.equal(await heartbeatJob({ db, jobId: round2.jobId, attempt: round2.attempt, leaseSeconds: 600 }), true);
+    assert.equal(await succeedJob({ db, jobId: round2.jobId, attempt: round2.attempt }), true);
+    const [done] = (await pool.query("select status from jobs where id = $1", [round2.jobId])).rows;
+    assert.equal(done.status, "succeeded");
   });
   await t.test(
     "approval releases a slot, restores the same run, dedupes replies and rejects a stale worker",
@@ -1684,7 +1683,6 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
           credentialCiphertext: createCredentialCipher(key).encrypt("test-key"),
           credentialMasked: "test",
           enabled: true,
-          isPublic: true,
         })
         .returning();
       const [modelEntry] = await db
@@ -1693,8 +1691,8 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
           publicName: "test-nova",
           providerId: provider!.id,
           upstreamName: "test",
-          contextWindow: "128000",
-          maxOutput: "8192",
+          contextWindow: 128000,
+          maxOutput: 8192,
           enabled: true,
         })
         .returning();
@@ -1718,6 +1716,7 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
         logger: app.log,
       });
       const headers = { authorization: "Bearer " + DEV_MOCK_ACCESS_TOKEN };
+      const { localUserId: devOwner } = await app.identity.verifyAccessToken(DEV_MOCK_ACCESS_TOKEN);
       let host: ReturnType<typeof createJobHost> | undefined;
       let instructionContext: ReturnType<RunnerSession["createToolContext"]> | undefined;
       try {
@@ -1728,7 +1727,7 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
           createScope(db).serviceTransaction({ repository: tokens }),
           key,
         );
-        const token = await tokenService.create({ ownerUserId: DEV_LOCAL_USER_ID, capabilities: ["exec"] });
+        const token = await tokenService.create({ ownerUserId: devOwner, capabilities: ["exec"] });
         const registration = new RunnerRegistrationService(
           tokens,
           createScope(db).serviceTransaction({ runners: directory, tokens }),
@@ -1747,7 +1746,7 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
           };
           const registered = await registration.register(token.secret, identity);
           assert.ok(registered);
-          app.runnerConnections.add(registered.runner.id, DEV_LOCAL_USER_ID, token.row.id, {
+          app.runnerConnections.add(registered.runner.id, devOwner, token.row.id, {
             identity,
             bootId: identity.bootId,
             connectionEpoch: randomUUID(),
@@ -1770,7 +1769,7 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
         const runnerId = await registerRunner("windows");
         const [project] = await db
           .insert(projects)
-          .values({ ownerUserId: DEV_LOCAL_USER_ID, name: "Runner prompt" })
+          .values({ ownerUserId: devOwner, name: "Runner prompt" })
           .returning();
         assert.ok(project);
         const bound = await app.inject({
@@ -1943,8 +1942,12 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
             assert.ok(!JSON.stringify(view).includes("PRIVATE-RUNNER-ERROR"));
             const [input] = await db.select().from(pendingInputs).where(eq(pendingInputs.conversationId, conversationId));
             assert.equal(input?.status, "consumed");
-            assert.ok(input?.consumedAt);
+            assert.equal(input?.runId, view.run?.id);
             assert.equal(input?.messageId, view.messages[0]?.id);
+            // 消费时刻列已移除：重复投递只可能命中已消费的输入，事实与消息序列保持不变.
+            const requestCountAfter = requests.length;
+            await executor.handle({ aggregateId: conversationId } as never);
+            assert.equal(requests.length, requestCountAfter);
             const events = await db.select().from(uiEvents).where(and(eq(uiEvents.conversationId, conversationId), gt(uiEvents.sequence, BigInt(before.cursor)))).orderBy(asc(uiEvents.sequence));
             let replay = snapshotSchema.parse(before);
             for (const row of events) replay = applyEvent(replay, productEventSchema.parse({
@@ -1980,7 +1983,6 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
               error: { code: "MODEL_UNAVAILABLE", message: "所选模型不可用，请检查模型配置或切换模型后重试。" } }]);
             const [input] = await db.select().from(pendingInputs).where(eq(pendingInputs.conversationId, conversationId));
             assert.equal(input?.status, "rejected");
-            assert.equal(input?.consumedAt, null);
             assert.equal(input?.messageId, view.messages[0]?.id);
           } finally {
             await db.update(modelConfigs).set({ enabled: true }).where(eq(modelConfigs.id, modelEntry!.id));
@@ -2164,7 +2166,7 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
           const runOnce = async () => {
             const now = new Date();
             await executor.handle({ jobId: randomUUID(), kind: "run.wake", aggregateId: coachId,
-              dedupeKey: null, payload: {}, schemaVersion: 1, availableAt: now, attempt: 0, maxAttempts: 3,
+              dedupeKey: null, payload: {}, availableAt: now, attempt: 0, maxAttempts: 3,
               leaseUntil: null, status: "running", safeErrorCode: null, createdAt: now, updatedAt: now });
             const view = await readCoach();
             assert.equal(view.run?.state, "succeeded");
@@ -2345,7 +2347,7 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
   });
 
   await t.test("scoped services share real transactions and caught nested errors roll back every module", async () => {
-    const tokenOwner = randomUUID();
+    const tokenOwner = await identities.resolveDevUser(randomUUID());
     const tokens = createRunnerTokenRepository(db);
     const projectsRepo = createProjectRepository(db);
     const scope = createScope(db);
@@ -2433,7 +2435,7 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
       lastEventSequence: 1n,
       oldestSequence: 1n,
     });
-    assert.equal(await fresh.cursorState({ conversationId: conversation.id, ownerUserId: randomUUID() }), null);
+    assert.equal(await fresh.cursorState({ conversationId: conversation.id, ownerUserId: otherOwner }), null);
   });
 
   await t.test("journal, run projection and conversation head roll back together", async () => {
@@ -2554,7 +2556,7 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
       (await events()).map((event) => event.sequence),
       [4n, 5n],
     );
-    await assert.rejects(conversationRepository.maintain(conversation.id, randomUUID(), "delete"), {
+    await assert.rejects(conversationRepository.maintain(conversation.id, otherOwner, "delete"), {
       code: "NOT_FOUND",
     });
     await conversationRepository.maintain(conversation.id, owner, "delete");
@@ -2562,7 +2564,7 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
   });
 
   await t.test("Runner rotation and registration retain rollback and lock guarantees", async () => {
-    const tokenOwner = randomUUID();
+    const tokenOwner = await identities.resolveDevUser(randomUUID());
     const tokens = createRunnerTokenRepository(db);
     const directory = createRunnerRepository(db);
     const uow = createUnitOfWork(db);
@@ -2629,11 +2631,11 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
     assert.equal(listed.length, 2);
     assert.equal(listed.filter((row) => row.status === "active").length, 1);
     assert.equal(await registration.register(original.secret, identity), null);
-    await assert.rejects(service.revoke({ ownerUserId: randomUUID(), id: listed[0]!.id }), { code: "NOT_FOUND" });
+    await assert.rejects(service.revoke({ ownerUserId: otherOwner, id: listed[0]!.id }), { code: "NOT_FOUND" });
   });
 
   await t.test("project bindings read Runner state inside the same transaction and serialize revisions", async () => {
-    const projectOwner = randomUUID();
+    const projectOwner = await identities.resolveDevUser(randomUUID());
     const [project] = await db.insert(projects).values({ ownerUserId: projectOwner, name: "Ports" }).returning();
     assert.ok(project);
     const runnerId = randomUUID();
@@ -2680,7 +2682,7 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
     );
     const bindings = await db.select().from(projectBindings).where(eq(projectBindings.projectId, project.id));
     assert.equal(bindings.length, 1);
-    assert.equal(bindings[0]?.isCurrent, true);
+    assert.equal(bindings[0]?.invalidatedAt, null);
     const normal = new ProjectBindingService(bindingRepo, bindingTransaction);
     const results = await Promise.allSettled(
       [1, 2].map(() => normal.bind(project.id, projectOwner, { ...input, expectedRevision: 1 })),
@@ -2691,7 +2693,7 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
       normal.bind(project.id, projectOwner, { ...input, workspaceId: "changed", expectedRevision: 2 }),
       { code: "CONFLICT" },
     );
-    await assert.rejects(normal.get(project.id, randomUUID()), { code: "NOT_FOUND" });
+    await assert.rejects(normal.get(project.id, otherOwner), { code: "NOT_FOUND" });
   });
 
   await t.test("attachment reads through conversations retain owner, message and block scope", async () => {
@@ -2720,7 +2722,7 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
     const input = { ownerUserId: owner, conversationId: conversation.id, messageId, blockId: "image" };
     assert.equal((await service.readImage(input)).data, "image");
     for (const invalid of [
-      { ...input, ownerUserId: randomUUID() },
+      { ...input, ownerUserId: otherOwner },
       { ...input, conversationId: newProductId("conversation") },
       { ...input, messageId: randomUUID() },
       { ...input, blockId: "missing" },
@@ -2751,7 +2753,7 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
       400,
     );
     assert.equal((await app.inject({ method: "GET", url: "/api/conversations/" })).statusCode, 401);
-    const auth = { authorization: "Bearer dev:" + owner + ":cursor-owner" };
+    const auth = { authorization: "Bearer dev:" + devSeed + ":cursor-owner" };
     assert.equal(
       (
         await app.inject({

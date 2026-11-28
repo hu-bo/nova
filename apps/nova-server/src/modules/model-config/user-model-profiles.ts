@@ -124,12 +124,12 @@ export class UserModelProfilesService {
       };
       const model = {
         upstreamName: input.model,
-        contextWindow: String(input.contextWindow),
-        maxOutput: String(input.maxOutput),
+        contextWindow: input.contextWindow,
+        maxOutput: input.maxOutput,
         thinkingLevels: input.thinkingLevels,
         parallelToolCalls: input.parallelToolCalls,
         reasoningFormat: input.reasoningFormat,
-        inputModalities: input.supportsImages ? ["text" as const, "image" as const] : ["text" as const],
+        supportsImages: input.supportsImages,
         enabled: true,
       };
       const row = id
@@ -137,7 +137,6 @@ export class UserModelProfilesService {
         : await repository.createPrivateProfile(
             {
               ...provider,
-              isPublic: false,
               ownerId: owner,
               credentialCiphertext: provider.credentialCiphertext!,
               credentialMasked: provider.credentialMasked!,
@@ -157,7 +156,7 @@ export class UserModelProfilesService {
 }
 function modelDto(row: { model: ModelRow; provider: ProviderRow }, owner: string) {
   const { model, provider } = row;
-  const editable = !provider.isPublic && provider.ownerId === owner;
+  const editable = provider.ownerId === owner;
   const adapter: ModelProviderDefinition =
     modelProviders[
       resolveProviderId({
@@ -175,16 +174,16 @@ function modelDto(row: { model: ModelRow; provider: ProviderRow }, owner: string
     providerName: provider.name,
     ...(editable ? { endpoint: provider.baseUrl } : {}),
     editable,
-    contextWindow: Number(model.contextWindow),
-    maxOutput: Number(model.maxOutput),
+    contextWindow: model.contextWindow,
+    maxOutput: model.maxOutput,
     reasoningFormat: thinkingLevels.length ? adapter.reasoningFormat : "none",
     thinkingLevels,
     parallelToolCalls: model.parallelToolCalls,
-    supportsImages: model.inputModalities.includes("image"),
+    supportsImages: model.supportsImages,
     priceVersion: model.updatedAt.toISOString(),
     capabilities: [
       "tools",
-      ...(model.inputModalities.includes("image") ? ["vision"] : []),
+      ...(model.supportsImages ? ["vision"] : []),
       ...(thinkingLevels.length ? ["reasoning"] : []),
     ],
     deprecated: false,

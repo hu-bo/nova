@@ -49,6 +49,7 @@ export class ProjectBindingService {
       if ((current?.revision ?? 0) !== input.expectedRevision)
         throw new DomainError("CONFLICT", "Binding changed", { reason: "REVISION_CONFLICT" });
       await repository.invalidate(id);
+      const source = input.instructionSource ?? (input.customPrompt ? "custom" : "none");
       const binding = await repository.insert({
         projectId: id,
         revision: input.expectedRevision + 1,
@@ -56,10 +57,7 @@ export class ProjectBindingService {
         remoteConnectionId: input.remoteConnectionId ?? null,
         workspaceId,
         canonicalCwd: remote ? posix.normalize(path) : path,
-        instructions: {
-          source: input.instructionSource ?? (input.customPrompt ? "custom" : "none"),
-          customPrompt: !input.instructionSource || input.instructionSource === "custom" ? input.customPrompt : "",
-        },
+        instructions: source === "custom" ? { source, customPrompt: input.customPrompt } : { source },
       });
       await repository.touchProject(id);
       return bindingSchema.parse(binding);

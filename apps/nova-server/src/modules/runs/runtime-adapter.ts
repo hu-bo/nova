@@ -100,10 +100,9 @@ export const runView = (run: {
   id: string;
   state: RunView["state"];
   failureReason?: string | null;
-  pauseReason?: string | null;
 }): RunView => ({
   id: run.id,
   state: run.state,
-  ...(run.failureReason || run.pauseReason ? { reason: run.failureReason || run.pauseReason || "" } : {}),
+  ...(run.failureReason ? { reason: run.failureReason } : {}),
   ...(run.state === "waiting" ? { waiting: "interaction" } : {}),
 });

@@ -82,7 +82,6 @@ export class ModelConfigService {
       credentialCiphertext: this.credentialCipher.encrypt(input.credential),
       credentialMasked: maskCredential(input.credential),
       enabled: input.enabled,
-      isPublic: input.isPublic,
       ownerId: input.isPublic ? null : principal.localUserId,
     });
     return toProviderDto(provider);
@@ -110,7 +109,6 @@ export class ModelConfigService {
       if (input.baseUrl !== undefined) patch.baseUrl = input.baseUrl;
       if (input.enabled !== undefined) patch.enabled = input.enabled;
       if (input.isPublic !== undefined) {
-        patch.isPublic = input.isPublic;
         patch.ownerId = input.isPublic ? null : (current.ownerId ?? principal.localUserId);
       }
       const credential = input.credential?.trim();
@@ -157,12 +155,12 @@ export class ModelConfigService {
         publicName: input.publicName ?? current.publicName,
         providerId: input.providerId ?? current.providerId,
         upstreamName: input.upstreamName ?? current.upstreamName,
-        contextWindow: input.contextWindow ?? Number(current.contextWindow),
-        maxOutput: input.maxOutput ?? Number(current.maxOutput),
+        contextWindow: input.contextWindow ?? current.contextWindow,
+        maxOutput: input.maxOutput ?? current.maxOutput,
         thinkingLevels: input.thinkingLevels ?? current.thinkingLevels,
         parallelToolCalls: input.parallelToolCalls ?? current.parallelToolCalls,
         reasoningFormat: input.reasoningFormat ?? current.reasoningFormat,
-        inputModalities: input.inputModalities ?? current.inputModalities,
+        inputModalities: input.inputModalities ?? modelInputModalities(current.supportsImages),
         enabled: input.enabled ?? current.enabled,
         priceIn: input.priceIn ?? current.priceIn,
         priceOut: input.priceOut ?? current.priceOut,
@@ -213,7 +211,7 @@ function toProviderDto(provider: ProviderRow) {
     baseUrl: provider.baseUrl,
     credentialMasked: provider.credentialMasked,
     enabled: provider.enabled,
-    isPublic: provider.isPublic,
+    isPublic: provider.ownerId === null,
     ownerId: provider.ownerId,
     createdAt: provider.createdAt.toISOString(),
     updatedAt: provider.updatedAt.toISOString(),
@@ -227,12 +225,12 @@ function toModelDto(model: ModelRow & { providerName: string }) {
     providerId: model.providerId,
     providerName: model.providerName,
     upstreamName: model.upstreamName,
-    contextWindow: Number(model.contextWindow),
-    maxOutput: Number(model.maxOutput),
+    contextWindow: model.contextWindow,
+    maxOutput: model.maxOutput,
     thinkingLevels: [...model.thinkingLevels],
     parallelToolCalls: model.parallelToolCalls,
     reasoningFormat: model.reasoningFormat,
-    inputModalities: [...model.inputModalities],
+    inputModalities: modelInputModalities(model.supportsImages),
     enabled: model.enabled,
     priceIn: model.priceIn,
     priceOut: model.priceOut,
@@ -240,6 +238,10 @@ function toModelDto(model: ModelRow & { providerName: string }) {
     createdAt: model.createdAt.toISOString(),
     updatedAt: model.updatedAt.toISOString(),
   };
+}
+
+function modelInputModalities(supportsImages: boolean): CreateModelInput["inputModalities"] {
+  return supportsImages ? ["text", "image"] : ["text"];
 }
 
 function toModelWrite(input: CreateModelInput, provider: ProviderRow) {
@@ -250,11 +252,9 @@ function toModelWrite(input: CreateModelInput, provider: ProviderRow) {
     throw new DomainError("VALIDATION_ERROR", "Selected thinking levels are not supported by the provider adapter");
   let reasoningFormat = input.reasoningFormat ?? "none";
   if (adapter) reasoningFormat = input.thinkingLevels.length ? adapter.reasoningFormat : "none";
-  const validated = modelConfigurationSchema.parse({ ...input, reasoningFormat });
+  const { inputModalities, ...validated } = modelConfigurationSchema.parse({ ...input, reasoningFormat });
   return {
     ...validated,
-    reasoningFormat,
-    contextWindow: String(validated.contextWindow),
-    maxOutput: String(validated.maxOutput),
+    supportsImages: inputModalities.includes("image"),
   };
 }

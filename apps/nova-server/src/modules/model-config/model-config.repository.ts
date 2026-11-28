@@ -24,7 +24,7 @@ export type ProviderInsert = Pick<
   | "credentialCiphertext"
   | "credentialMasked"
   | "enabled"
-  | "isPublic"
+
   | "ownerId"
 >;
 export type ProviderPatch = Partial<
@@ -37,7 +37,7 @@ export type ProviderPatch = Partial<
     | "credentialCiphertext"
     | "credentialMasked"
     | "enabled"
-    | "isPublic"
+
     | "ownerId"
   >
 >;
@@ -52,7 +52,7 @@ export type ModelWrite = Pick<
   | "thinkingLevels"
   | "parallelToolCalls"
   | "reasoningFormat"
-  | "inputModalities"
+  | "supportsImages"
   | "enabled"
   | "priceIn"
   | "priceOut"
@@ -93,7 +93,7 @@ export const modelConfigRepository = defineRepository(({ db, requireTransaction 
             isNull(modelProviders.deletedAt),
             eq(modelProviders.enabled, true),
             eq(modelConfigs.enabled, true),
-            or(eq(modelProviders.isPublic, true), eq(modelProviders.ownerId, owner)),
+            or(isNull(modelProviders.ownerId), eq(modelProviders.ownerId, owner)),
           ),
         )
         .orderBy(asc(modelProviders.name), asc(modelConfigs.upstreamName))
@@ -128,7 +128,7 @@ export const modelConfigRepository = defineRepository(({ db, requireTransaction 
           and(
             eq(modelConfigs.id, id),
             eq(modelProviders.ownerId, owner),
-            eq(modelProviders.isPublic, false),
+
             isNull(modelConfigs.deletedAt),
             isNull(modelProviders.deletedAt),
           ),
@@ -159,7 +159,7 @@ export const modelConfigRepository = defineRepository(({ db, requireTransaction 
           and(
             eq(modelConfigs.id, id),
             eq(modelProviders.ownerId, owner),
-            eq(modelProviders.isPublic, false),
+
             isNull(modelConfigs.deletedAt),
           ),
         )
