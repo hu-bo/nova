@@ -180,7 +180,7 @@ export function Chat<TMetadata = unknown>({
           ref={composerDockRef}
           className="absolute inset-x-0 bottom-0 z-20 min-w-0 overflow-visible px-3 pb-0 pt-0 dark:bg-slate-950/30 sm:px-4 sm:pb-1.5"
         >
-          <div className="nova-chat-content">
+          <div className="nova-chat-dock">
             {sidebarOpen && incompleteTodos > 0 && (
               <div className="mb-2 xl:hidden">
                 <TodoPanel items={state.todos} collapsed />

@@ -281,7 +281,7 @@ export function MessageList({
     <div
       ref={containerRef}
       onScroll={trackScroll}
-      className="nova-message-list nova-scrollbar flex h-full min-h-0 min-w-0 flex-col overflow-x-hidden overscroll-contain px-1 pb-2 [scrollbar-gutter:stable]"
+      className="nova-message-list nova-scrollbar flex h-full min-h-0 min-w-0 flex-col overflow-x-hidden overscroll-contain px-1 pb-2"
       aria-live="polite"
     >
       <div ref={contentRef} className="nova-chat-content space-y-3">

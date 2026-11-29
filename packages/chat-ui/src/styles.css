@@ -11,11 +11,21 @@
   --nova-chat-subtle-surface-rgb: 248 250 252;
   --nova-chat-border-rgb: 148 163 184;
   --nova-chat-content-max-width: 56rem;
+  --nova-chat-dock-max-width: 56rem;
 }
 
 .nova-chat-content {
   width: 100%;
   max-width: var(--nova-chat-content-max-width);
+  margin-inline: auto;
+}
+
+/* The composer, decision prompts and their dock stack are interaction controls, not
+   conversation content. They ride this separate rail so hosts can widen `.nova-chat-content`
+   freely (full-width mode) while the input and approval surfaces keep a fixed, readable width. */
+.nova-chat-dock {
+  width: 100%;
+  max-width: var(--nova-chat-dock-max-width);
   margin-inline: auto;
 }
 
@@ -69,6 +79,11 @@
     auto,
     28px 28px,
     28px 28px;
+  /* A one-sided gutter would pull the centered content rail a few pixels left of the composer
+     rail; reserving it on both edges keeps the two rails on one axis. The plain `stable` value
+     stays as the fallback for engines without `both-edges` support. */
+  scrollbar-gutter: stable;
+  scrollbar-gutter: stable both-edges;
 }
 
 .nova-chat .nova-message-list > .nova-chat-content {

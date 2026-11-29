@@ -114,8 +114,11 @@
   --nova-chat-accent-rgb: 79 57 246;
   --nova-chat-accent-alt-rgb: 139 92 246;
   --nova-chat-content-max-width: 60rem;
+  --nova-chat-dock-max-width: 60rem;
 }
 
+/* 占满可用宽度只放宽消息流；composer 与 approval/question 弹窗属于交互控件，
+   走独立的 nova-chat-dock 轨道，始终保持固定宽度居中。 */
 .conversation-workspace[data-chat-width='full'] .nova-chat {
   --nova-chat-content-max-width: none;
 }

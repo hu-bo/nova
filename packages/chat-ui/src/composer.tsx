@@ -311,7 +311,7 @@ export function Composer<TMetadata = unknown>({
 
   return (
     <Card
-      className="nova-composer nova-chat-content relative overflow-visible rounded-2xl"
+      className="nova-composer nova-chat-dock relative overflow-visible rounded-2xl"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) {
           setSkillMenuDismissed(true);

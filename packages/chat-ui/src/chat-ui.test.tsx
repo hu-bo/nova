@@ -182,7 +182,7 @@ describe("chat-ui", () => {
       "javascript:",
     );
   });
-  it("composes the controlled chat surface on one shared content rail", () => {
+  it("composes the controlled chat surface on shared content and dock rails", () => {
     const html = renderToStaticMarkup(
       <Chat
         state={{
@@ -223,6 +223,9 @@ describe("chat-ui", () => {
 
     expect(html).toContain("nova-chat-view");
     expect(html).toContain("nova-chat-content");
+    // The composer and the decision prompts are interaction controls, not conversation content:
+    // they ride the fixed-width dock rail so widening the content rail leaves them untouched.
+    expect(html).toContain("nova-chat-dock");
     expect(html).toContain("已完成");
     expect(html).toContain("正在调整");
     expect(html).toContain("验证结果");
