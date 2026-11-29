@@ -83,7 +83,7 @@ export const conversationEventHeads = defineRepository(({ db, requireTransaction
       .from(conversations)
       .leftJoin(
         runs,
-        sql`${runs.id} = coalesce(${conversations.activeRunId}, ${conversations.latestRunId})`,
+        eq(runs.id, sql`coalesce(${conversations.activeRunId}, ${conversations.latestRunId})`),
       )
       .where(inArray(conversations.id, [...ids]));
   },

@@ -5,7 +5,7 @@ import { attachmentRoutes } from "./attachment.routes.js";
 import { AttachmentService } from "./attachment.service.js";
 import { disabledUploadStorage, type UploadStorage } from "./upload-storage.js";
 
-export type { UploadStorage } from "./upload-storage.js";
+export { disabledUploadStorage, type UploadStorage } from "./upload-storage.js";
 
 export async function attachmentsModule(
   app: FastifyInstance,

@@ -31,7 +31,9 @@ import type {
   GetUsageParams,
   ListModels200Item,
   ListProviderAdapters200Item,
+  ListProviderUpstreamModels200Item,
   ListProviders200Item,
+  RevealProviderCredential200,
   UpdateModel200,
   UpdateModelBody,
   UpdateProvider200,
@@ -661,6 +663,194 @@ export function useDeleteProvider<TData = Awaited<ReturnType<typeof deleteProvid
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getDeleteProviderQueryOptions(providerId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getRevealProviderCredentialUrl = (providerId: string,) => {
+
+
+
+
+  return `/admin/model-config/providers/${providerId}/credential`
+}
+
+export const revealProviderCredential = async (providerId: string, options?: Parameters<typeof apiFetch>[1]): Promise<RevealProviderCredential200> => {
+
+  return apiFetch<RevealProviderCredential200>(getRevealProviderCredentialUrl(providerId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getRevealProviderCredentialQueryKey = (providerId: string,) => {
+    return [
+    `/admin/model-config/providers/${providerId}/credential`
+    ] as const;
+    }
+
+
+export const getRevealProviderCredentialQueryOptions = <TData = Awaited<ReturnType<typeof revealProviderCredential>>, TError = ErrorType<void>>(providerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof revealProviderCredential>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getRevealProviderCredentialQueryKey(providerId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof revealProviderCredential>>> = ({ signal }) => revealProviderCredential(providerId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: providerId !== null && providerId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof revealProviderCredential>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type RevealProviderCredentialQueryResult = NonNullable<Awaited<ReturnType<typeof revealProviderCredential>>>
+export type RevealProviderCredentialQueryError = ErrorType<void>
+
+
+export function useRevealProviderCredential<TData = Awaited<ReturnType<typeof revealProviderCredential>>, TError = ErrorType<void>>(
+ providerId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof revealProviderCredential>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof revealProviderCredential>>,
+          TError,
+          Awaited<ReturnType<typeof revealProviderCredential>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useRevealProviderCredential<TData = Awaited<ReturnType<typeof revealProviderCredential>>, TError = ErrorType<void>>(
+ providerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof revealProviderCredential>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof revealProviderCredential>>,
+          TError,
+          Awaited<ReturnType<typeof revealProviderCredential>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useRevealProviderCredential<TData = Awaited<ReturnType<typeof revealProviderCredential>>, TError = ErrorType<void>>(
+ providerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof revealProviderCredential>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useRevealProviderCredential<TData = Awaited<ReturnType<typeof revealProviderCredential>>, TError = ErrorType<void>>(
+ providerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof revealProviderCredential>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getRevealProviderCredentialQueryOptions(providerId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getListProviderUpstreamModelsUrl = (providerId: string,) => {
+
+
+
+
+  return `/admin/model-config/providers/${providerId}/upstream-models`
+}
+
+export const listProviderUpstreamModels = async (providerId: string, options?: Parameters<typeof apiFetch>[1]): Promise<ListProviderUpstreamModels200Item[]> => {
+
+  return apiFetch<ListProviderUpstreamModels200Item[]>(getListProviderUpstreamModelsUrl(providerId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListProviderUpstreamModelsQueryKey = (providerId: string,) => {
+    return [
+    `/admin/model-config/providers/${providerId}/upstream-models`
+    ] as const;
+    }
+
+
+export const getListProviderUpstreamModelsQueryOptions = <TData = Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError = ErrorType<void>>(providerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListProviderUpstreamModelsQueryKey(providerId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listProviderUpstreamModels>>> = ({ signal }) => listProviderUpstreamModels(providerId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: providerId !== null && providerId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListProviderUpstreamModelsQueryResult = NonNullable<Awaited<ReturnType<typeof listProviderUpstreamModels>>>
+export type ListProviderUpstreamModelsQueryError = ErrorType<void>
+
+
+export function useListProviderUpstreamModels<TData = Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError = ErrorType<void>>(
+ providerId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProviderUpstreamModels>>,
+          TError,
+          Awaited<ReturnType<typeof listProviderUpstreamModels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListProviderUpstreamModels<TData = Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError = ErrorType<void>>(
+ providerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProviderUpstreamModels>>,
+          TError,
+          Awaited<ReturnType<typeof listProviderUpstreamModels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListProviderUpstreamModels<TData = Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError = ErrorType<void>>(
+ providerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListProviderUpstreamModels<TData = Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError = ErrorType<void>>(
+ providerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListProviderUpstreamModelsQueryOptions(providerId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

@@ -1,6 +1,6 @@
 import { configurationSchema, type Attachment, type InputBlock, type Configuration, type Message } from "@nova/agent-ui-contracts";
 import { DomainError } from "../../shared/domain-error.js";
-import { disabledUploadStorage, type UploadStorage } from "../attachments/upload-storage.js";
+import { disabledUploadStorage, type UploadStorage } from "../attachments/index.js";
 import type { ProjectBindingService } from "../projects/index.js";
 import type { RunnerConnections, RunnerReader } from "../runners/index.js";
 import type { ConversationRow, ConversationRepository } from "./conversation.repository.js";

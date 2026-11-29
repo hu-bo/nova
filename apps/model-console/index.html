@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Nova 模型配置管理后台" />
-    <meta name="theme-color" content="#f8fafc" />
+    <meta name="theme-color" content="#fbfbfa" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>Nova · 模型配置</title>
     <style>
@@ -13,7 +13,7 @@
         min-width: 320px;
         min-height: 100%;
         margin: 0;
-        background: #f8fafc;
+        background: #fbfbfa;
       }
       #nova-boot {
         position: fixed;
@@ -21,7 +21,7 @@
         z-index: 9999;
         display: grid;
         grid-template-columns: 256px minmax(0, 1fr);
-        background: #f8fafc;
+        background: #fbfbfa;
         color: transparent;
         opacity: 1;
         transition: opacity 160ms ease;
@@ -33,38 +33,40 @@
       .nova-boot-sidebar {
         display: flex;
         flex-direction: column;
-        gap: 28px;
-        padding: 20px 18px;
-        background: #fff;
+        gap: 14px;
+        padding: 14px 12px;
+        background: #f8fafb;
         box-shadow: inset -1px 0 #e2e8f0;
       }
       .nova-boot-logo {
         width: 128px;
-        height: 40px;
+        height: 28px;
+        margin: 0 4px;
       }
       .nova-boot-nav {
         display: grid;
-        gap: 10px;
+        gap: 3px;
       }
       .nova-boot-nav span {
-        height: 48px;
+        height: 37px;
       }
       .nova-boot-workspace {
         min-width: 0;
       }
       .nova-boot-header {
-        height: 64px;
+        height: 54px;
         background: #fff;
         box-shadow: inset 0 -1px #e2e8f0;
       }
       .nova-boot-main {
         display: grid;
-        gap: 28px;
-        padding: 40px;
+        gap: 14px;
+        max-width: 1560px;
+        padding: 22px 24px 34px;
       }
       .nova-boot-heading {
         display: grid;
-        gap: 12px;
+        gap: 8px;
         max-width: 560px;
       }
       .nova-boot-heading span:first-child {
@@ -82,22 +84,21 @@
       .nova-boot-metrics {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 16px;
+        gap: 10px;
       }
       .nova-boot-card {
-        height: 132px;
-        border-radius: 14px;
+        height: 62px;
+        border-radius: 10px;
         background: #fff;
         box-shadow: inset 0 0 0 1px #e2e8f0;
       }
       .nova-boot-panels {
         display: grid;
-        grid-template-columns: 1.2fr 0.8fr;
-        gap: 28px;
+        gap: 14px;
       }
       .nova-boot-panel {
         height: 310px;
-        border-radius: 14px;
+        border-radius: 10px;
         background: #fff;
         box-shadow: inset 0 0 0 1px #e2e8f0;
       }
@@ -105,7 +106,7 @@
       .nova-boot-logo,
       .nova-boot-nav span {
         overflow: hidden;
-        border-radius: 10px;
+        border-radius: 7px;
         background: linear-gradient(100deg, #e8edf4 30%, #f8fafc 50%, #e8edf4 70%);
         background-size: 240% 100%;
         animation: nova-boot-shimmer 1.6s ease-in-out infinite;

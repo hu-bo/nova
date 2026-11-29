@@ -88,6 +88,7 @@ async function main(): Promise<void> {
       "/api/runs/{id}/interactions/{interactionId}/respond",
       "/admin/model-config/providers",
       "/admin/model-config/providers/{providerId}",
+      "/admin/model-config/providers/{providerId}/credential",
       "/admin/model-config/models",
       "/admin/model-config/models/{modelId}",
     ];

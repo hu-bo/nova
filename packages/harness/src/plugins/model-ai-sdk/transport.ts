@@ -15,6 +15,17 @@ export interface AiSdkModelOptions {
   requestTimeoutMs?: number;
 }
 
+/**
+ * 连接层原因：undici 把真实失败放在 cause（`ConnectTimeoutError`、`ERR_TLS_CERT_ALTNAME_INVALID`、`ECONNRESET` …）。
+ * 只取错误名和错误码，不取文案：注入的 fetch 实现可能把 URL（含 query 里的凭据）拼进 message，而错误码已足够区分 DNS、拒连、TLS 与重置。
+ */
+function transportReason(error: unknown): string {
+  const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+  if (!(cause instanceof Error)) return "TransportError";
+  const code = "code" in cause && typeof cause.code === "string" ? cause.code : undefined;
+  return code ? `${cause.name} (${code})` : cause.name;
+}
+
 /** Observe HTTP without exposing request text, credentials or query parameters; error bodies are forwarded for provider classification. */
 export function modelTransport(
   options: AiSdkModelOptions,
@@ -35,7 +46,11 @@ export function modelTransport(
     let response: Response;
     try {
       response = await (options.fetch ?? globalThis.fetch)(input, { ...init, redirect: "error" });
-    } catch {
+    } catch (error) {
+      requestLog?.error(
+        { elapsedMs: Date.now() - startedAt, transportError: transportReason(error) },
+        "Model request failed before response",
+      );
       throw new FrameworkError("MODEL_TRANSPORT", "Model transport failed.");
     }
     requestLog?.info(
@@ -50,7 +65,7 @@ export function modelTransport(
     );
     // Let the SDK classify HTTP errors; keep a bounded body so the provider error text survives parsing.
     if (!response.ok) {
-      let text = "";
+      let text: string;
       try {
         text = await response.text();
       } catch {

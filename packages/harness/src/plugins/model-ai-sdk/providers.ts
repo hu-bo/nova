@@ -4,6 +4,7 @@ import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModel, streamText } from "ai";
 import type { ReasoningEffort } from "../../contracts/model.js";
+import type { JsonValue } from "../../contracts/message.js";
 import { FrameworkError } from "../../contracts/errors.js";
 import { modelProviders, resolveProviderId, type ProviderId, type ReasoningFormat } from "./catalog.js";
 
@@ -65,7 +66,12 @@ function anthropicModel(route: ProviderRoute, fetch: typeof globalThis.fetch, pr
   })(route.model);
 }
 
-function compatibleModel(route: ProviderRoute, fetch: typeof globalThis.fetch, provider: ProviderId): LanguageModel {
+function compatibleModel(
+  route: ProviderRoute,
+  fetch: typeof globalThis.fetch,
+  provider: ProviderId,
+  effort?: ReasoningEffort,
+): LanguageModel {
   return createOpenAICompatible({
     name: provider,
     baseURL: baseURL(route, provider),
@@ -76,8 +82,16 @@ function compatibleModel(route: ProviderRoute, fetch: typeof globalThis.fetch, p
       ...body,
       ...(route.parallelToolCalls === undefined ? {} : { parallel_tool_calls: route.parallelToolCalls }),
       ...(provider === "minimax" ? { reasoning_split: true } : {}),
+      ...(provider === "qianwen" ? qianwenThinkingBody(route, effort) : {}),
     }),
   }).chatModel(route.model);
+}
+
+/** Qianwen 的方言参数不是标准 OpenAI 字段，按文档以顶层 body 传入；off 走 enable_thinking 关闭。 */
+function qianwenThinkingBody(route: ProviderRoute, effort?: ReasoningEffort): Record<string, JsonValue> {
+  if (!effort || route.reasoningFormat === "none") return {};
+  if (effort === "off") return { enable_thinking: false };
+  return { enable_thinking: true, reasoning_effort: effort };
 }
 
 /** Each registered provider owns its SDK and parameter dialect; the stream pipeline is shared. */
@@ -136,6 +150,13 @@ const providerFactories = {
         },
       },
     };
+  },
+  qianwen(route, fetch, effort) {
+    return { model: compatibleModel(route, fetch, "qianwen", effort), providerOptions: {} };
+  },
+  // 千问 Anthropic 入口按 Messages 协议以 thinking.budget_tokens 控制档位，与 anthropic 工厂同方言。
+  "qianwen-anthropic"(route, fetch, effort) {
+    return { model: anthropicModel(route, fetch, "qianwen-anthropic"), providerOptions: anthropicOptions(route, effort) };
   },
 } satisfies Record<ProviderId, ProviderFactory>;
 

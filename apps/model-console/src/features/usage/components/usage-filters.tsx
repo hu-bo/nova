@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from "react";
 import type { Model } from "@/api/client";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { FieldLabel, Input, NativeSelect, fieldInputClass } from "@/components/ui/form";
 import type { UsageFilterValues } from "../usage-search";
 
 const statusLabels = { succeeded: "完成", failed: "失败", cancelled: "已停止", timed_out: "超时" };
 const usageStatuses = Object.keys(statusLabels) as Array<keyof typeof statusLabels>;
 
+/** 筛选区（原型 .filters）：窄屏两列网格，md 起一行排布，超出自动换行。 */
 export function UsageFilters({
   filters,
   models,
@@ -23,8 +23,11 @@ export function UsageFilters({
     onApply(draft);
   };
   return (
-    <Card className="p-3">
-      <form onSubmit={applyFilters} className="grid items-end gap-3 md:grid-cols-2 xl:grid-cols-5">
+    <form
+      onSubmit={applyFilters}
+      className="mb-3.5 grid grid-cols-2 gap-2.5 rounded-lg border border-border bg-surface p-2.5 md:flex md:flex-wrap md:items-end"
+    >
+      <div className="min-w-0 md:w-[150px]">
         <FieldLabel label="开始日期">
           <Input
             type="date"
@@ -34,6 +37,8 @@ export function UsageFilters({
             className={fieldInputClass}
           />
         </FieldLabel>
+      </div>
+      <div className="min-w-0 md:w-[150px]">
         <FieldLabel label="结束日期">
           <Input
             type="date"
@@ -43,6 +48,8 @@ export function UsageFilters({
             className={fieldInputClass}
           />
         </FieldLabel>
+      </div>
+      <div className="min-w-0 md:w-[170px]">
         <FieldLabel label="模型">
           <NativeSelect
             value={draft.modelId}
@@ -56,6 +63,8 @@ export function UsageFilters({
             ))}
           </NativeSelect>
         </FieldLabel>
+      </div>
+      <div className="min-w-0 md:w-[140px]">
         <FieldLabel label="运行状态">
           <NativeSelect
             value={draft.status}
@@ -69,10 +78,10 @@ export function UsageFilters({
             ))}
           </NativeSelect>
         </FieldLabel>
-        <Button type="submit" variant="primary">
-          应用筛选
-        </Button>
-      </form>
-    </Card>
+      </div>
+      <Button type="submit" variant="primary" size="sm" className="w-full md:w-auto">
+        应用筛选
+      </Button>
+    </form>
   );
 }

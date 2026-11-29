@@ -3,22 +3,37 @@ import { Button } from "@/components/ui/button";
 
 export function RoutePending() {
   return (
-    <main className="min-h-screen bg-background p-5 sm:p-8 lg:p-10" role="status" aria-label="正在加载页面">
+    <div className="min-h-screen bg-background" role="status" aria-label="正在加载页面">
       <span className="sr-only">正在加载页面</span>
-      <div className="mx-auto grid max-w-[1600px] animate-pulse gap-8 motion-reduce:animate-none">
-        <div className="grid max-w-xl gap-3">
-          <div className="h-3 w-32 rounded-full bg-slate-200" />
-          <div className="h-8 w-3/4 rounded-lg bg-slate-200" />
-          <div className="h-3 w-full rounded-full bg-slate-200" />
-        </div>
-        <div className="grid gap-4 sm:grid-cols-3">
+      <div className="hidden border-r border-border bg-sidebar md:fixed md:inset-y-0 md:left-0 md:w-64 md:p-3">
+        <div className="h-[28px] w-32 animate-pulse rounded-md bg-surface-secondary motion-reduce:animate-none" />
+        <div className="mt-4 grid gap-1">
           {Array.from({ length: 3 }, (_, index) => (
-            <div className="h-32 rounded-xl bg-surface ring-1 ring-border" key={index} />
+            <div
+              key={index}
+              className="h-[37px] animate-pulse rounded-md bg-surface-secondary motion-reduce:animate-none"
+            />
           ))}
         </div>
-        <div className="h-72 rounded-xl bg-surface ring-1 ring-border" />
       </div>
-    </main>
+      <div className="border-b border-border bg-surface md:ml-64 md:px-6">
+        <div className="h-[53px]" />
+      </div>
+      <div className="md:ml-64">
+        <div className="mx-auto grid max-w-[1560px] animate-pulse gap-3.5 p-3 motion-reduce:animate-none md:px-6 md:py-5">
+          <div className="grid max-w-xl gap-2">
+            <div className="h-3 w-28 rounded-full bg-surface-secondary" />
+            <div className="h-7 w-3/5 rounded-lg bg-surface-secondary" />
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            {Array.from({ length: 3 }, (_, index) => (
+              <div className="h-[62px] rounded-lg bg-surface ring-1 ring-border" key={index} />
+            ))}
+          </div>
+          <div className="h-72 rounded-lg bg-surface ring-1 ring-border" />
+        </div>
+      </div>
+    </div>
   );
 }
 

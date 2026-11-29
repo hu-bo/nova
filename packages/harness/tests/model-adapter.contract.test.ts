@@ -490,6 +490,10 @@ test("registered providers map standard reasoning settings and support custom en
     { provider: "deepseek", effort: "off", expected: { thinking: { type: "disabled" } } },
     { provider: "minimax", effort: "max", expected: { reasoning_effort: "max", reasoning_split: true } },
     { provider: "minimax-anthropic", effort: "medium", expected: { output_config: { effort: "medium" } } },
+    { provider: "qianwen", effort: "medium", expected: { enable_thinking: true, reasoning_effort: "medium" } },
+    { provider: "qianwen", effort: "off", expected: { enable_thinking: false } },
+    { provider: "qianwen-anthropic", effort: "max", expected: { thinking: { type: "enabled", budget_tokens: 8191 } } },
+    { provider: "qianwen-anthropic", effort: "off", expected: { thinking: { type: "disabled" } } },
   ];
   for (const scenario of scenarios)
     await t.test(scenario.provider + " " + scenario.effort, async (t) => {
@@ -645,6 +649,7 @@ test("legacy history normalizes to standard parts without duplicating existing r
     [{ id: "thinking", type: "thinking", text: "old" }],
   );
   assert.equal(resolveProviderId({ protocol: "anthropic", reasoningFormat: "minimax" }), "minimax-anthropic");
+  assert.equal(resolveProviderId({ reasoningFormat: "qwen" }), "qianwen");
 });
 
 test("shared stream accepts terminal finish without DONE and rejects truncation, invalid frames and unsafe errors", async (t) => {
@@ -698,13 +703,46 @@ test("shared stream accepts terminal finish without DONE and rejects truncation,
           assert.equal(error.code, scenario.code);
           // Stable wording stays in message; provider text is only carried in detail.
           assert.ok(!error.message.includes("provider-secret"));
-          const detail = "detail" in error ? String(error.detail ?? "") : "";
+          const detail = "detail" in error && typeof error.detail === "string" ? error.detail : "";
           if ("detail" in scenario && scenario.detail) assert.ok(detail.includes("provider-secret"));
           else assert.ok(!detail.includes("provider-secret"));
           return true;
         });
       else assert.equal((await consume(model)).at(-1)?.type, "finished");
     });
+});
+
+test("a transport failure before the response logs the connection reason, never the error text", async (t) => {
+  const entries: Record<string, unknown>[] = [];
+  const model = await adapter(
+    t,
+    "openai-compatible",
+    {
+      fetch: async () => {
+        throw new TypeError("fetch failed", {
+          cause: Object.assign(
+            new Error("Connect Timeout Error (attempted address: maas.test:443, timeout: 10000ms)"),
+            {
+              name: "ConnectTimeoutError",
+              code: "UND_ERR_CONNECT_TIMEOUT",
+            },
+          ),
+        });
+      },
+      logger: collectingLogger(entries),
+    },
+    { baseURL: "https://maas.test/compatible-mode/v1" },
+  );
+  await assert.rejects(consume(model), { code: "MODEL_TRANSPORT" });
+  const failure = entries.find((entry) => entry.msg === "Model request failed before response");
+  assert.ok(failure, JSON.stringify(entries));
+  // 错误名与连接错误码足够区分 DNS、拒连、TLS 与重置；错误文案可能带注入 fetch 拼进去的 URL，不入日志。
+  assert.equal(failure.transportError, "ConnectTimeoutError (UND_ERR_CONNECT_TIMEOUT)");
+  assert.equal(failure.providerOrigin, "https://maas.test");
+  assert.equal(failure.providerPath, "/compatible-mode/v1/chat/completions");
+  const logged = JSON.stringify(entries);
+  assert.ok(!logged.includes("attempted address"));
+  assert.ok(!logged.includes("secret"));
 });
 
 test("provider capability checks reject unsupported effort and undersized thinking budgets", async (t) => {

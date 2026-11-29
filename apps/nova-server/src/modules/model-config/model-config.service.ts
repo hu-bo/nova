@@ -7,6 +7,7 @@ import { createCredentialCipher, maskCredential } from "./credential-cipher.js";
 import type { ModelRow, ProviderRow } from "./model-config.repository.js";
 import {
   modelConfigurationSchema,
+  upstreamModelsResponseSchema,
   usageReportSchema,
   type CreateModelInput,
   type CreateProviderInput,
@@ -22,12 +23,64 @@ export class ModelConfigService {
     private readonly repository: ModelConfigRepository,
     encryptionKey: string | undefined,
     private readonly transaction: ServiceTransaction<{ repository: ModelConfigRepository }>,
+    /** 注入点：测试替换上游请求；生产默认走全局 fetch。 */
+    private readonly upstreamFetch: typeof globalThis.fetch = globalThis.fetch,
   ) {
     this.credentialCipher = createCredentialCipher(encryptionKey);
   }
 
   async listProviders() {
     return (await this.repository.listProviders()).map(toProviderDto);
+  }
+
+  /**
+   * 解密返回 Provider 的明文凭据，供控制台"复制密钥"使用。路由已限定 admin；
+   * 无凭据（如 tombstone 或未落盘）时抛 NOT_FOUND，不返回空串以免前端误判成功。
+   */
+  async revealProviderCredential(id: string) {
+    const provider = await this.repository.findProvider(id);
+    if (!provider || !provider.credentialCiphertext)
+      throw new DomainError("NOT_FOUND", "Provider credential not found");
+    return { credential: this.credentialCipher.decrypt(provider.credentialCiphertext) };
+  }
+
+  /**
+   * 从千问 OpenAI 兼容入口拉取上游模型列表（GET {baseUrl}/models，即 client.models.list）。
+   * Anthropic 入口（qianwen-anthropic）不提供列表端点，故仅允许 qianwen adapter。
+   */
+  async listUpstreamModels(id: string) {
+    const provider = await this.repository.findProvider(id);
+    if (!provider) throw new DomainError("NOT_FOUND", "Provider not found");
+    if (provider.adapterId !== "qianwen")
+      throw new DomainError("VALIDATION_ERROR", "Only the Qianwen (OpenAI) provider exposes a model list endpoint");
+    if (!provider.credentialCiphertext)
+      throw new DomainError("VALIDATION_ERROR", "A stored credential is required to pull the model list");
+    const credential = this.credentialCipher.decrypt(provider.credentialCiphertext);
+    const url = provider.baseUrl.replace(/\/$/, "") + "/models";
+    let response: Response;
+    try {
+      response = await this.upstreamFetch(url, {
+        method: "GET",
+        headers: { authorization: `Bearer ${credential}`, accept: "application/json" },
+        signal: AbortSignal.timeout(15_000),
+        redirect: "error",
+      });
+    } catch (cause) {
+      throw new DomainError("SERVICE_UNAVAILABLE", "The provider model list could not be reached", undefined, {
+        cause,
+      });
+    }
+    if (response.status === 401 || response.status === 403)
+      throw new DomainError("UNAUTHORIZED", "The provider rejected the credential while pulling models");
+    if (!response.ok)
+      throw new DomainError("SERVICE_UNAVAILABLE", `The provider model list request failed (${response.status})`);
+    const text = await response.text().catch(() => {
+      throw new DomainError("SERVICE_UNAVAILABLE", "The provider model list response could not be read");
+    });
+    if (text.length > 2_000_000) throw new DomainError("SERVICE_UNAVAILABLE", "The provider model list response is too large");
+    const parsed = upstreamModelsResponseSchema.safeParse(parseJson(text));
+    if (!parsed.success) throw new DomainError("SERVICE_UNAVAILABLE", "The provider model list response is malformed");
+    return parsed.data.data.map((entry) => ({ name: entry.id, ownedBy: entry.owned_by ?? null }));
   }
 
   async getUsage(query: GetUsageQuery) {
@@ -194,6 +247,15 @@ function safeCount(value: string) {
   const count = Number(value);
   if (!Number.isSafeInteger(count) || count < 0) throw new Error("Aggregated model usage exceeds the safe integer range");
   return count;
+}
+
+/** 上游响应可能不是合法 JSON；解析失败交给调用方的形状校验兜底，不让异常逃逸。 */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
 }
 
 function normalizeDecimal(value: string) {

@@ -97,7 +97,7 @@ nova-server 任务：
 
 nova-server 已接入 `@hquant/logger-js`。开发环境输出可读日志，生产环境 stdout 为每行一条 JSON（供日志平台按字段检索），滚动文件为可读文本行（`时间 级别 [service] 消息 {附加字段}`，如 `2026-11-22 21:07:45 ERROR [nova-server] ...`），时间戳固定为上海时间（UTC+8）`YYYY-MM-DD HH:mm:ss`。Compose 把发布目录中宿主机的 `logs` 目录（`/data/app/agent-server/logs`）挂载到 `LOG_DIR` 指向的容器内同名路径，宿主机可直接查看日志。应用目录是只读绑定，可写挂载点无法在其内自动创建，因此发布脚本在解包后先创建 `logs` 目录。切换发布目录时旧日志随备份目录归档，当前目录的日志文件按天或 20 MiB 滚动，保留 30 天。直接运行生产 Node 入口时用 `LOG_DIR` 指定可写目录。
 
-`LOG_LEVEL=info` 已包含请求开始、HTTP 响应、流完成和失败摘要。临时改为 `debug` 并重启，可额外观察每个 SSE 事件的类型和结束原因。提示词、模型输出、工具参数、凭据和原始响应体不写入这些模型诊断日志。
+`LOG_LEVEL=info` 已包含请求开始、HTTP 响应、连接失败原因、流完成和失败摘要。临时改为 `debug` 并重启，可额外观察每个 SSE 事件的类型和结束原因。提示词、模型输出、工具参数、凭据和原始响应体不写入这些模型诊断日志。
 
 复现后按新产生的 `runId` 查询容器 JSON 日志，将下面的 `<runId>` 替换为本次复现值。已有失败记录无法补录这些诊断：
 
@@ -110,6 +110,7 @@ docker compose -p nova-server exec nova-server sh -c 'ls -lh /data/app/nova-serv
 
 - `modelId`、`upstreamModel`、`providerOrigin`、`providerPath`、`protocol`、`reasoningFormat`、`reasoningEffort`、`maxOutputTokens`：确认实际模型配置和入口；`requestHash`、`requestBytes` 用于比较序列化请求是否一致，不输出请求原文。
 - `httpStatus`、`contentType`、`contentEncoding`、`upstreamRequestId`、`elapsedMs`：核对上游响应、网关关联 ID 与超时。
+- `Model request failed before response`（ERROR）：连一个 HTTP 响应都没拿到才出现，同一次失败随后仍记为 `MODEL_TRANSPORT`。`transportError` 是 fetch 原因的错误名加连接错误码（如 `ConnectTimeoutError (UND_ERR_CONNECT_TIMEOUT)`、`ERR_TLS_CERT_ALTNAME_INVALID`、`Error (ECONNRESET)`），配合同行的 `providerOrigin`、`providerPath` 区分域名解析、拒连、TLS 与被 `redirect: "error"` 拦下的重定向；错误文案可能被 fetch 实现拼上带 query 的 URL，因此不写入日志。
 - `errorCode`、`errorMessage`：记录具体协议失败分支；`finishReason`、`stopped` 显示结束标记是否齐全，`reachedEof` 显示是否读到流尾，`frames`、`pendingCharacters` 显示是否有未解析帧，`toolCalls` 只记录 ID/名称是否存在及参数长度。
 - `Model tool call deferred to tool validation.`（WARN）：模型给出的工具调用不能直接使用时才出现。`toolName`、`toolCallId`、`toolInputBytes`、`unavailableTool` 分别记录工具名、调用 ID、参数字节数和调用是否越出本轮工具目录；参数原文仍不写入日志。
 - `Harness run failed`：模型适配器成功后，Harness 仍可能因结束原因与工具调用不匹配而拒绝该步，日志保留具体错误文案。

@@ -242,6 +242,8 @@ export const ListProviders200ItemAdapterId = {
   deepseek: 'deepseek',
   minimax: 'minimax',
   'minimax-anthropic': 'minimax-anthropic',
+  qianwen: 'qianwen',
+  'qianwen-anthropic': 'qianwen-anthropic',
 } as const;
 
 export type ListProviders200ItemProtocol = typeof ListProviders200ItemProtocol[keyof typeof ListProviders200ItemProtocol];
@@ -425,6 +427,8 @@ export const CreateProviderBodyAdapterId = {
   deepseek: 'deepseek',
   minimax: 'minimax',
   'minimax-anthropic': 'minimax-anthropic',
+  qianwen: 'qianwen',
+  'qianwen-anthropic': 'qianwen-anthropic',
 } as const;
 
 export type CreateProviderBodyProtocol = typeof CreateProviderBodyProtocol[keyof typeof CreateProviderBodyProtocol];
@@ -470,6 +474,8 @@ export const CreateProvider200AdapterId = {
   deepseek: 'deepseek',
   minimax: 'minimax',
   'minimax-anthropic': 'minimax-anthropic',
+  qianwen: 'qianwen',
+  'qianwen-anthropic': 'qianwen-anthropic',
 } as const;
 
 export type CreateProvider200Protocol = typeof CreateProvider200Protocol[keyof typeof CreateProvider200Protocol];
@@ -653,6 +659,8 @@ export const UpdateProviderBodyAdapterId = {
   deepseek: 'deepseek',
   minimax: 'minimax',
   'minimax-anthropic': 'minimax-anthropic',
+  qianwen: 'qianwen',
+  'qianwen-anthropic': 'qianwen-anthropic',
 } as const;
 
 export type UpdateProviderBodyProtocol = typeof UpdateProviderBodyProtocol[keyof typeof UpdateProviderBodyProtocol];
@@ -695,6 +703,8 @@ export const UpdateProvider200AdapterId = {
   deepseek: 'deepseek',
   minimax: 'minimax',
   'minimax-anthropic': 'minimax-anthropic',
+  qianwen: 'qianwen',
+  'qianwen-anthropic': 'qianwen-anthropic',
 } as const;
 
 export type UpdateProvider200Protocol = typeof UpdateProvider200Protocol[keyof typeof UpdateProvider200Protocol];
@@ -1041,6 +1051,7 @@ export const ListModels200ItemReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type ListModels200ItemInputModalitiesItem = typeof ListModels200ItemInputModalitiesItem[keyof typeof ListModels200ItemInputModalitiesItem];
@@ -1247,6 +1258,7 @@ export const CreateModelBodyReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type CreateModelBodyInputModalitiesItem = typeof CreateModelBodyInputModalitiesItem[keyof typeof CreateModelBodyInputModalitiesItem];
@@ -1318,6 +1330,7 @@ export const CreateModel200ReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type CreateModel200InputModalitiesItem = typeof CreateModel200InputModalitiesItem[keyof typeof CreateModel200InputModalitiesItem];
@@ -1524,6 +1537,7 @@ export const UpdateModelBodyReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type UpdateModelBodyInputModalitiesItem = typeof UpdateModelBodyInputModalitiesItem[keyof typeof UpdateModelBodyInputModalitiesItem];
@@ -1595,6 +1609,7 @@ export const UpdateModel200ReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type UpdateModel200InputModalitiesItem = typeof UpdateModel200InputModalitiesItem[keyof typeof UpdateModel200InputModalitiesItem];
@@ -2207,6 +2222,8 @@ export const ListProviderAdapters200ItemId = {
   deepseek: 'deepseek',
   minimax: 'minimax',
   'minimax-anthropic': 'minimax-anthropic',
+  qianwen: 'qianwen',
+  'qianwen-anthropic': 'qianwen-anthropic',
 } as const;
 
 export type ListProviderAdapters200ItemProtocol = typeof ListProviderAdapters200ItemProtocol[keyof typeof ListProviderAdapters200ItemProtocol];
@@ -2226,6 +2243,7 @@ export const ListProviderAdapters200ItemReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type ListProviderAdapters200ItemThinkingLevelsItem = typeof ListProviderAdapters200ItemThinkingLevelsItem[keyof typeof ListProviderAdapters200ItemThinkingLevelsItem];
@@ -2390,6 +2408,304 @@ export type ListProviderAdaptersDefault = {
   message: string;
   requestId: string;
   details?: ListProviderAdaptersDefaultDetails;
+};
+
+export type RevealProviderCredential200 = {
+  credential: string;
+};
+
+export type RevealProviderCredential400Details = {[key: string]: unknown};
+
+export type RevealProviderCredential400 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: RevealProviderCredential400Details;
+};
+
+export type RevealProviderCredential401Details = {[key: string]: unknown};
+
+export type RevealProviderCredential401 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: RevealProviderCredential401Details;
+};
+
+export type RevealProviderCredential403Details = {[key: string]: unknown};
+
+export type RevealProviderCredential403 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: RevealProviderCredential403Details;
+};
+
+export type RevealProviderCredential404Details = {[key: string]: unknown};
+
+export type RevealProviderCredential404 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: RevealProviderCredential404Details;
+};
+
+export type RevealProviderCredential409Details = {[key: string]: unknown};
+
+export type RevealProviderCredential409 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: RevealProviderCredential409Details;
+};
+
+export type RevealProviderCredential500Details = {[key: string]: unknown};
+
+export type RevealProviderCredential500 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: RevealProviderCredential500Details;
+};
+
+export type RevealProviderCredential503Details = {[key: string]: unknown};
+
+export type RevealProviderCredential503 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: RevealProviderCredential503Details;
+};
+
+export type RevealProviderCredentialDefaultDetails = {[key: string]: unknown};
+
+export type RevealProviderCredentialDefault = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: RevealProviderCredentialDefaultDetails;
+};
+
+export type ListProviderUpstreamModels200Item = {
+  name: string;
+  /** @nullable */
+  ownedBy: string | null;
+};
+
+export type ListProviderUpstreamModels400Details = {[key: string]: unknown};
+
+export type ListProviderUpstreamModels400 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: ListProviderUpstreamModels400Details;
+};
+
+export type ListProviderUpstreamModels401Details = {[key: string]: unknown};
+
+export type ListProviderUpstreamModels401 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: ListProviderUpstreamModels401Details;
+};
+
+export type ListProviderUpstreamModels403Details = {[key: string]: unknown};
+
+export type ListProviderUpstreamModels403 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: ListProviderUpstreamModels403Details;
+};
+
+export type ListProviderUpstreamModels404Details = {[key: string]: unknown};
+
+export type ListProviderUpstreamModels404 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: ListProviderUpstreamModels404Details;
+};
+
+export type ListProviderUpstreamModels409Details = {[key: string]: unknown};
+
+export type ListProviderUpstreamModels409 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: ListProviderUpstreamModels409Details;
+};
+
+export type ListProviderUpstreamModels500Details = {[key: string]: unknown};
+
+export type ListProviderUpstreamModels500 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: ListProviderUpstreamModels500Details;
+};
+
+export type ListProviderUpstreamModels503Details = {[key: string]: unknown};
+
+export type ListProviderUpstreamModels503 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: ListProviderUpstreamModels503Details;
+};
+
+export type ListProviderUpstreamModelsDefaultDetails = {[key: string]: unknown};
+
+export type ListProviderUpstreamModelsDefault = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: ListProviderUpstreamModelsDefaultDetails;
 };
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
@@ -4111,6 +4427,196 @@ export function useListProviderAdapters<TData = Awaited<ReturnType<typeof listPr
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getListProviderAdaptersQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getRevealProviderCredentialUrl = (providerId: string,) => {
+
+
+
+
+  return `/admin/model-config/providers/${providerId}/credential`
+}
+
+export const revealProviderCredential = async (providerId: string, options?: Parameters<typeof apiMutator>[1]): Promise<RevealProviderCredential200> => {
+
+  return apiMutator<RevealProviderCredential200>(getRevealProviderCredentialUrl(providerId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getRevealProviderCredentialQueryKey = (providerId: string,) => {
+    return [
+    `/admin/model-config/providers/${providerId}/credential`
+    ] as const;
+    }
+
+
+export const getRevealProviderCredentialQueryOptions = <TData = Awaited<ReturnType<typeof revealProviderCredential>>, TError = ErrorType<RevealProviderCredential400 | RevealProviderCredential401 | RevealProviderCredential403 | RevealProviderCredential404 | RevealProviderCredential409 | RevealProviderCredential500 | RevealProviderCredential503 | RevealProviderCredentialDefault>>(providerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof revealProviderCredential>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getRevealProviderCredentialQueryKey(providerId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof revealProviderCredential>>> = ({ signal }) => revealProviderCredential(providerId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: providerId !== null && providerId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof revealProviderCredential>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type RevealProviderCredentialQueryResult = NonNullable<Awaited<ReturnType<typeof revealProviderCredential>>>
+export type RevealProviderCredentialQueryError = ErrorType<RevealProviderCredential400 | RevealProviderCredential401 | RevealProviderCredential403 | RevealProviderCredential404 | RevealProviderCredential409 | RevealProviderCredential500 | RevealProviderCredential503 | RevealProviderCredentialDefault>
+
+
+export function useRevealProviderCredential<TData = Awaited<ReturnType<typeof revealProviderCredential>>, TError = ErrorType<RevealProviderCredential400 | RevealProviderCredential401 | RevealProviderCredential403 | RevealProviderCredential404 | RevealProviderCredential409 | RevealProviderCredential500 | RevealProviderCredential503 | RevealProviderCredentialDefault>>(
+ providerId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof revealProviderCredential>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof revealProviderCredential>>,
+          TError,
+          Awaited<ReturnType<typeof revealProviderCredential>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useRevealProviderCredential<TData = Awaited<ReturnType<typeof revealProviderCredential>>, TError = ErrorType<RevealProviderCredential400 | RevealProviderCredential401 | RevealProviderCredential403 | RevealProviderCredential404 | RevealProviderCredential409 | RevealProviderCredential500 | RevealProviderCredential503 | RevealProviderCredentialDefault>>(
+ providerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof revealProviderCredential>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof revealProviderCredential>>,
+          TError,
+          Awaited<ReturnType<typeof revealProviderCredential>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useRevealProviderCredential<TData = Awaited<ReturnType<typeof revealProviderCredential>>, TError = ErrorType<RevealProviderCredential400 | RevealProviderCredential401 | RevealProviderCredential403 | RevealProviderCredential404 | RevealProviderCredential409 | RevealProviderCredential500 | RevealProviderCredential503 | RevealProviderCredentialDefault>>(
+ providerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof revealProviderCredential>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useRevealProviderCredential<TData = Awaited<ReturnType<typeof revealProviderCredential>>, TError = ErrorType<RevealProviderCredential400 | RevealProviderCredential401 | RevealProviderCredential403 | RevealProviderCredential404 | RevealProviderCredential409 | RevealProviderCredential500 | RevealProviderCredential503 | RevealProviderCredentialDefault>>(
+ providerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof revealProviderCredential>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getRevealProviderCredentialQueryOptions(providerId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListProviderUpstreamModelsUrl = (providerId: string,) => {
+
+
+
+
+  return `/admin/model-config/providers/${providerId}/upstream-models`
+}
+
+export const listProviderUpstreamModels = async (providerId: string, options?: Parameters<typeof apiMutator>[1]): Promise<ListProviderUpstreamModels200Item[]> => {
+
+  return apiMutator<ListProviderUpstreamModels200Item[]>(getListProviderUpstreamModelsUrl(providerId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListProviderUpstreamModelsQueryKey = (providerId: string,) => {
+    return [
+    `/admin/model-config/providers/${providerId}/upstream-models`
+    ] as const;
+    }
+
+
+export const getListProviderUpstreamModelsQueryOptions = <TData = Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError = ErrorType<ListProviderUpstreamModels400 | ListProviderUpstreamModels401 | ListProviderUpstreamModels403 | ListProviderUpstreamModels404 | ListProviderUpstreamModels409 | ListProviderUpstreamModels500 | ListProviderUpstreamModels503 | ListProviderUpstreamModelsDefault>>(providerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListProviderUpstreamModelsQueryKey(providerId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listProviderUpstreamModels>>> = ({ signal }) => listProviderUpstreamModels(providerId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: providerId !== null && providerId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListProviderUpstreamModelsQueryResult = NonNullable<Awaited<ReturnType<typeof listProviderUpstreamModels>>>
+export type ListProviderUpstreamModelsQueryError = ErrorType<ListProviderUpstreamModels400 | ListProviderUpstreamModels401 | ListProviderUpstreamModels403 | ListProviderUpstreamModels404 | ListProviderUpstreamModels409 | ListProviderUpstreamModels500 | ListProviderUpstreamModels503 | ListProviderUpstreamModelsDefault>
+
+
+export function useListProviderUpstreamModels<TData = Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError = ErrorType<ListProviderUpstreamModels400 | ListProviderUpstreamModels401 | ListProviderUpstreamModels403 | ListProviderUpstreamModels404 | ListProviderUpstreamModels409 | ListProviderUpstreamModels500 | ListProviderUpstreamModels503 | ListProviderUpstreamModelsDefault>>(
+ providerId: string, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProviderUpstreamModels>>,
+          TError,
+          Awaited<ReturnType<typeof listProviderUpstreamModels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListProviderUpstreamModels<TData = Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError = ErrorType<ListProviderUpstreamModels400 | ListProviderUpstreamModels401 | ListProviderUpstreamModels403 | ListProviderUpstreamModels404 | ListProviderUpstreamModels409 | ListProviderUpstreamModels500 | ListProviderUpstreamModels503 | ListProviderUpstreamModelsDefault>>(
+ providerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProviderUpstreamModels>>,
+          TError,
+          Awaited<ReturnType<typeof listProviderUpstreamModels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListProviderUpstreamModels<TData = Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError = ErrorType<ListProviderUpstreamModels400 | ListProviderUpstreamModels401 | ListProviderUpstreamModels403 | ListProviderUpstreamModels404 | ListProviderUpstreamModels409 | ListProviderUpstreamModels500 | ListProviderUpstreamModels503 | ListProviderUpstreamModelsDefault>>(
+ providerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListProviderUpstreamModels<TData = Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError = ErrorType<ListProviderUpstreamModels400 | ListProviderUpstreamModels401 | ListProviderUpstreamModels403 | ListProviderUpstreamModels404 | ListProviderUpstreamModels409 | ListProviderUpstreamModels500 | ListProviderUpstreamModels503 | ListProviderUpstreamModelsDefault>>(
+ providerId: string, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderUpstreamModels>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListProviderUpstreamModelsQueryOptions(providerId,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

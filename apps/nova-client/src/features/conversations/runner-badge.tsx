@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react';
-import { ApiError, errorMessage } from '@/api/api-error';
+import { ApiError } from '@/api/api-error';
 import { updateConversationBinding } from '@/api/generated/conversations';
 import { bindProjectEnvironment, getProjectBinding } from '@/api/generated/projects';
 import type { GetProjectBinding200 } from '@/api/generated/projectsAPI.schemas';

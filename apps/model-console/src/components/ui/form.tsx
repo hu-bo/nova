@@ -19,8 +19,8 @@ import type { ComponentProps, ReactNode } from "react";
  * For form fields, callers should compose these inside a HeroUI `<TextField>` to get error/description slots.
  */
 
-/** 常规字段输入控件的统一外观（高度、圆角、边框）。 */
-export const fieldInputClass = "h-10 rounded-xl border border-field-border bg-field-background px-3";
+/** 常规字段输入控件的统一外观（原型 .field input：高 30px 上下取整、6px 圆角）。 */
+export const fieldInputClass = "h-9 rounded-md border border-field-border bg-field-background px-2.5 text-xs";
 
 export interface FieldLabelProps {
   label: string;
@@ -33,7 +33,7 @@ export function FieldLabel({ label, hint, error, children }: FieldLabelProps) {
   return (
     <HeroUILabel
       data-slot="field-label"
-      className="flex w-full min-w-0 flex-col items-stretch gap-1.5 text-xs font-medium text-foreground"
+      className="flex w-full min-w-0 flex-col items-stretch gap-1 text-xs font-semibold text-ink-soft"
     >
       <span>
         {label}
@@ -41,7 +41,7 @@ export function FieldLabel({ label, hint, error, children }: FieldLabelProps) {
       </span>
       {children}
       {error && (
-        <HeroUIFieldError className="mt-1.5 block text-xs font-medium text-danger" data-slot="field-error">
+        <HeroUIFieldError className="mt-1 block text-xs font-medium text-danger" data-slot="field-error">
           {error}
         </HeroUIFieldError>
       )}
@@ -60,7 +60,7 @@ export function NativeSelect({ className, ...props }: ComponentProps<"select">) 
     <select
       data-slot="native-select"
       className={cn(
-        "flex h-10 w-full rounded-xl border border-field-border bg-field-background px-3 py-2 text-sm text-field-foreground shadow-xs outline-none transition",
+        "flex h-9 w-full min-w-0 rounded-md border border-field-border bg-field-background px-2.5 text-xs text-field-foreground outline-none transition",
         "focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-focus/30",
         "disabled:pointer-events-none disabled:opacity-50",
         className,

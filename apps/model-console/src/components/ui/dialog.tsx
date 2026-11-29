@@ -14,7 +14,14 @@ export interface DialogProps {
   closeLabel?: string;
 }
 
-const sizes = { sm: "sm", md: "md", lg: "lg" } as const;
+const sizeClasses = {
+  sm: "max-w-[400px]",
+  md: "max-w-[460px]",
+  lg: "max-w-[560px]",
+} as const;
+
+/** 弹窗底部操作行：通栏分隔线 + 右对齐按钮（原型 .dialog-footer），需配 px-4 py-3.5 的 Dialog.Body 使用。 */
+export const dialogFooterClass = "-mx-4 -mb-3.5 mt-1 flex justify-end gap-2 border-t border-border px-4 py-3";
 
 export function Dialog({ open, title, description, children, onClose, size = "md", closeLabel = "关闭" }: DialogProps) {
   const returnFocusRef = useRef<HTMLElement | null>(null);
@@ -60,26 +67,32 @@ export function Dialog({ open, title, description, children, onClose, size = "md
         if (!nextOpen) onClose();
       }}
       variant="blur"
+      className="bg-[rgb(14_20_34/40%)]"
     >
-      <HeroUIModal.Container size={sizes[size]}>
-        <HeroUIModal.Dialog className="min-w-0 max-w-full bg-surface text-surface-foreground">
-          <HeroUIModal.Header className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
-            <div>
-              <HeroUIModal.Heading className="text-lg font-semibold text-foreground">{title}</HeroUIModal.Heading>
-              {description && <p className="mt-1 text-sm leading-6 text-muted-foreground">{description}</p>}
+      <HeroUIModal.Container size="sm" className="max-w-full">
+        <HeroUIModal.Dialog
+          className={cn(
+            "min-w-0 max-h-[min(82vh,720px)] overflow-y-auto rounded-xl border border-border bg-surface text-surface-foreground shadow-pop",
+            sizeClasses[size],
+          )}
+        >
+          <HeroUIModal.Header className="flex items-start justify-between gap-3 border-b border-border px-4 pb-2.5 pt-3.5">
+            <div className="min-w-0">
+              <HeroUIModal.Heading className="text-[15px] font-bold tracking-tight text-foreground">{title}</HeroUIModal.Heading>
+              {description && <p className="mt-1 text-xs leading-5 text-muted-foreground">{description}</p>}
             </div>
             <HeroUIModal.CloseTrigger
               aria-label={closeLabel}
               className={cn(
-                "rounded-lg p-2 text-muted-foreground outline-none transition",
-                "hover:bg-muted hover:text-foreground",
+                "grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground outline-none transition",
+                "hover:bg-surface-secondary hover:text-foreground",
                 "focus-visible:ring-2 focus-visible:ring-focus/40",
               )}
             >
-              <X className="size-5" aria-hidden="true" />
+              <X className="size-4" aria-hidden="true" />
             </HeroUIModal.CloseTrigger>
           </HeroUIModal.Header>
-          <HeroUIModal.Body className="max-h-[min(76vh,820px)] min-w-0 overflow-y-auto px-4 py-3" data-dialog-body>
+          <HeroUIModal.Body className="min-w-0 px-4 py-3.5" data-dialog-body>
             {children}
           </HeroUIModal.Body>
         </HeroUIModal.Dialog>

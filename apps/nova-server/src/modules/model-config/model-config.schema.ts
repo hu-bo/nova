@@ -4,7 +4,7 @@ import { providerCatalog, providerIds } from "@nnova/harness/plugins/model-ai-sd
 
 export const providerProtocolSchema = z.enum(["openai", "anthropic"]);
 export const thinkingLevelSchema = z.enum(["off", "low", "medium", "high", "max"]);
-export const reasoningFormatSchema = z.enum(["none", "openai", "anthropic", "deepseek", "minimax"]);
+export const reasoningFormatSchema = z.enum(["none", "openai", "anthropic", "deepseek", "minimax", "qwen"]);
 export const providerAdapterSchema = z.enum(providerIds);
 export const providerAdapterDescriptorSchema = z.object({
   id: providerAdapterSchema,
@@ -119,6 +119,28 @@ export const updateModelBodySchema = modelPropertiesSchema
 
 export const providerIdParamsSchema = z.object({ providerId: z.string().uuid() }).strict();
 export const modelIdParamsSchema = z.object({ modelId: z.string().uuid() }).strict();
+
+/** 明文凭据仅在 reveal 响应里短暂出现；列表与写入 DTO 从不携带该字段。 */
+export const providerCredentialSchema = z.object({
+  credential: z.string(),
+});
+
+/** 上游 OpenAI 兼容 `GET /models` 的原始条目（仅取本控制台需要的字段）。 */
+export const upstreamModelsResponseSchema = z.object({
+  data: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        owned_by: z.string().nullish(),
+      }),
+    )
+    .max(5000),
+});
+
+export const upstreamModelSchema = z.object({
+  name: z.string(),
+  ownedBy: z.string().nullable(),
+});
 
 export const providerSchema = z.object({
   id: z.string().uuid(),

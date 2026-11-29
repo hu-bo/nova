@@ -8,6 +8,7 @@ import type {
   ProviderRow,
 } from "../src/modules/model-config/model-config.repository.js";
 import { ModelConfigService } from "../src/modules/model-config/model-config.service.js";
+import { modelProviders } from "@nnova/harness/plugins/model-ai-sdk";
 import {
   createModelBodySchema,
   createProviderBodySchema,
@@ -98,7 +99,11 @@ function modelRow(providerId: string, overrides: Partial<ModelRow> = {}): ModelR
   };
 }
 
-function fixture(initialProviders: ProviderRow[] = [], initialModels: ModelRow[] = []) {
+function fixture(
+  initialProviders: ProviderRow[] = [],
+  initialModels: ModelRow[] = [],
+  upstreamFetch?: typeof globalThis.fetch,
+) {
   const providers = new Map(initialProviders.map((provider) => [provider.id, structuredClone(provider)]));
   const models = new Map(initialModels.map((model) => [model.id, structuredClone(model)]));
   const writes = { providers: 0, models: 0 };
@@ -197,7 +202,7 @@ function fixture(initialProviders: ProviderRow[] = [], initialModels: ModelRow[]
   const transaction: ServiceTransaction<{ repository: ModelConfigRepository }> = async (operation) =>
     operation({ repository });
   return {
-    service: new ModelConfigService(repository, encryptionKey, transaction),
+    service: new ModelConfigService(repository, encryptionKey, transaction, upstreamFetch),
     profiles: new UserModelProfilesService(repository, encryptionKey, transaction),
     providers,
     models,
@@ -304,13 +309,19 @@ test("provider input rejects a missing adapter/protocol and mismatched explicit 
 });
 
 test("model persistence derives reasoning from the provider instead of the submitted legacy format", async () => {
-  for (const adapterId of ["openai", "anthropic", "deepseek", "minimax", "minimax-anthropic"] as const) {
-    const protocol = adapterId === "anthropic" || adapterId === "minimax-anthropic" ? "anthropic" : "openai";
-    const provider = providerRow({ adapterId, protocol });
+  for (const adapterId of [
+    "openai",
+    "anthropic",
+    "deepseek",
+    "minimax",
+    "minimax-anthropic",
+    "qianwen",
+    "qianwen-anthropic",
+  ] as const) {
+    const provider = providerRow({ adapterId, protocol: modelProviders[adapterId].protocol });
     const state = fixture([provider]);
     const saved = await state.service.createModel(modelInput(provider.id, { reasoningFormat: "openai" }));
-    const expectedFormat = adapterId === "minimax-anthropic" ? "minimax" : adapterId;
-    assert.equal(saved.reasoningFormat, expectedFormat, adapterId);
+    assert.equal(saved.reasoningFormat, modelProviders[adapterId].reasoningFormat, adapterId);
     assert.deepEqual(saved.thinkingLevels, ["low"]);
     assert.equal(state.models.get(saved.id)?.contextWindow, 32000);
   }
@@ -415,4 +426,79 @@ test("an adapter may be selected before registering any models", async () => {
   assert.equal(updated.adapterId, "anthropic");
   assert.equal(updated.protocol, "anthropic");
   assert.equal(updated.baseUrl, customBaseURL);
+});
+
+test("revealing a provider credential returns the decrypted secret for copying", async () => {
+  const state = fixture();
+  const input = createProviderBodySchema.parse({
+    adapterId: "openai",
+    name: "Gateway",
+    baseUrl: customBaseURL,
+    credential,
+  });
+  const saved = await state.service.createProvider(input, principal);
+  assert.deepEqual(await state.service.revealProviderCredential(saved.id), { credential });
+});
+
+test("revealing a credential rejects a credential-less or unknown provider", async () => {
+  const tombstone = providerRow({ credentialCiphertext: null });
+  const state = fixture([tombstone]);
+  await assert.rejects(state.service.revealProviderCredential(tombstone.id), { code: "NOT_FOUND" });
+  await assert.rejects(state.service.revealProviderCredential(randomUUID()), { code: "NOT_FOUND" });
+});
+
+test("the qianwen upstream model list follows the stored base url and credential", async () => {
+  const cipher = createCredentialCipher(encryptionKey);
+  const provider = providerRow({
+    adapterId: "qianwen",
+    protocol: "openai",
+    baseUrl: "https://maas.qianwenaiapi.com/compatible-mode/v1/",
+    credentialCiphertext: cipher.encrypt(credential),
+  });
+  const requests: { url: string; authorization: string | null }[] = [];
+  const fetchUpstream = (async (input, init) => {
+    requests.push({ url: String(input), authorization: new Headers(init?.headers).get("authorization") });
+    return Response.json({ data: [{ id: "qwen3.8-max", owned_by: "qianwen" }, { id: "qwen-plus" }] });
+  }) as unknown as typeof globalThis.fetch;
+  const state = fixture([provider], [], fetchUpstream);
+  assert.deepEqual(await state.service.listUpstreamModels(provider.id), [
+    { name: "qwen3.8-max", ownedBy: "qianwen" },
+    { name: "qwen-plus", ownedBy: null },
+  ]);
+  assert.deepEqual(requests, [
+    { url: "https://maas.qianwenaiapi.com/compatible-mode/v1/models", authorization: `Bearer ${credential}` },
+  ]);
+});
+
+test("the upstream model list refuses providers without a list endpoint before any request", async () => {
+  const cipher = createCredentialCipher(encryptionKey);
+  const legacy = providerRow({ adapterId: null, credentialCiphertext: cipher.encrypt(credential) });
+  const anthropic = providerRow({
+    adapterId: "qianwen-anthropic",
+    protocol: "anthropic",
+    credentialCiphertext: cipher.encrypt(credential),
+  });
+  const credentialless = providerRow({ adapterId: "qianwen", credentialCiphertext: null });
+  let requested = false;
+  const state = fixture([legacy, anthropic, credentialless], [], async () => {
+    requested = true;
+    return Response.json({ data: [] });
+  });
+  for (const id of [legacy.id, anthropic.id, credentialless.id])
+    await assert.rejects(state.service.listUpstreamModels(id), { code: "VALIDATION_ERROR" }, id);
+  await assert.rejects(state.service.listUpstreamModels(randomUUID()), { code: "NOT_FOUND" });
+  assert.equal(requested, false);
+});
+
+test("upstream model list failures surface as readable domain errors", async () => {
+  const cipher = createCredentialCipher(encryptionKey);
+  const provider = providerRow({ adapterId: "qianwen", credentialCiphertext: cipher.encrypt(credential) });
+  const rejected = fixture([provider], [], async () => new Response("denied", { status: 401 }));
+  await assert.rejects(rejected.service.listUpstreamModels(provider.id), { code: "UNAUTHORIZED" });
+  const malformed = fixture([provider], [], async () => Response.json({ items: [{ id: "qwen-plus" }] }));
+  await assert.rejects(malformed.service.listUpstreamModels(provider.id), { code: "SERVICE_UNAVAILABLE" });
+  const unreachable = fixture([provider], [], async () => {
+    throw new TypeError("fetch failed");
+  });
+  await assert.rejects(unreachable.service.listUpstreamModels(provider.id), { code: "SERVICE_UNAVAILABLE" });
 });

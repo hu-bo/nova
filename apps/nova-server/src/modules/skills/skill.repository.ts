@@ -44,7 +44,7 @@ export const skillRepository = defineRepository(({ db }) => ({
       eq(skills.ownerUserId, ownerUserId),
       projectFilter,
       filters.q
-        ? sql`(${ilike(skills.slug, `%${filters.q}%`)} or ${ilike(skills.description, `%${filters.q}%`)})`
+        ? or(ilike(skills.slug, `%${filters.q}%`), ilike(skills.description, `%${filters.q}%`))
         : undefined,
       filters.cursor
         ? or(

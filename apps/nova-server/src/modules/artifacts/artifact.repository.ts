@@ -1,4 +1,4 @@
-import { and, desc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import { createScope, defineRepository } from "../../shared/scope.js";
 import type { ArtifactState, PublicError } from "@nova/agent-ui-contracts";
 import { runArtifacts, type Database } from "../../../database/index.js";
@@ -133,18 +133,18 @@ export const artifactRepository = defineRepository(({ db, requireTransaction }) 
     return db
       .select({ key: runArtifacts.objectKey })
       .from(runArtifacts)
-      .where(and(inArray(runArtifacts.runId, [...runIds]), sql`${runArtifacts.objectKey} is not null`));
+      .where(and(inArray(runArtifacts.runId, [...runIds]), isNotNull(runArtifacts.objectKey)));
   },
   /** 孤儿扫描的保护集：数据库仍引用的全部对象键（任何状态；publishing/预留另行按更新时间保护）。 */
   async referencedObjectKeys() {
-    return db.select({ key: runArtifacts.objectKey }).from(runArtifacts).where(sql`${runArtifacts.objectKey} is not null`);
+    return db.select({ key: runArtifacts.objectKey }).from(runArtifacts).where(isNotNull(runArtifacts.objectKey));
   },
   /** 孤儿扫描保护集：仍在 publishing 的对象键（P1-F1）。 */
   async protectedObjectKeys(updatedBefore: Date) {
     return db
       .select({ key: runArtifacts.objectKey, updatedAt: runArtifacts.updatedAt })
       .from(runArtifacts)
-      .where(and(eq(runArtifacts.state, "publishing"), sql`${runArtifacts.objectKey} is not null`, gt(runArtifacts.updatedAt, updatedBefore)));
+      .where(and(eq(runArtifacts.state, "publishing"), isNotNull(runArtifacts.objectKey), gt(runArtifacts.updatedAt, updatedBefore)));
   },
 }));
 export function createArtifactRepository(db: Database) {

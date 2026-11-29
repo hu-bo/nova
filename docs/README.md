@@ -25,6 +25,7 @@
 - [PostgreSQL 表结构评审](design/database-schema-review.md) 记录逐表结论、可删字段及已复现的约束问题。
 - 架构和迁移设计见 [前端架构](design/nova-client.md)、[后端架构](design/nova-server.md) 与 [Coding Harness 重构设计](design/coding-harness-architecture.md)。
 - 产品原始方案见 [Spec 首版方案](design/nova-sdd-mode.md)、[Skills 与产物设计](design/nova-skills.md)、[Skills 分期任务及进度](design/nova-skills-todo.md) 与 [求职教练 P0 设计](design/career-coach-skill.md)。现行操作步骤以上方功能入口为准。
+- [Skills 独立化、开放与评测方案](design/nova-skills-evolution-and-evaluation.md) 记录资源流转、第三方接入及作者静态、动态和有无 Skill 对照评测的目标、实现与验收。
 - OpenCode 资料见 [ACP 试点方案](design/opencode-runtime-alternatives.md) 与 [HTTP/SSE 候选方案](design/opencode-runtime-design.md)。
 
 ## 迭代归档

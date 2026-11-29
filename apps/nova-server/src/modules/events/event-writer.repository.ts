@@ -1,6 +1,6 @@
 import { createScope, defineRepository } from "../../shared/scope.js";
 import type { Database } from "../../../database/index.js";
-import { and, asc, eq, gt, inArray, lte, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, lt, lte, sql } from "drizzle-orm";
 import type { ProductEvent } from "@nova/agent-ui-contracts";
 import { formatProductId, uiEvents } from "../../../database/index.js";
 import type { ConversationEventHeads } from "../conversations/index.js";
@@ -49,7 +49,7 @@ export const eventWriter = defineRepository(({ db, requireTransaction }) => {
         sql`select pg_try_advisory_xact_lock(17356020, 1) as locked`,
       );
       if (!lease[0]?.locked) return;
-      const expired = sql`${uiEvents.occurredAt} < now() - interval '24 hours'`;
+      const expired = lt(uiEvents.occurredAt, sql`now() - interval '24 hours'`);
       const candidates = await db
         .select({ id: uiEvents.conversationId })
         .from(uiEvents)

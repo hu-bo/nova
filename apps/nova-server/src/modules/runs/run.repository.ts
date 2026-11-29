@@ -100,7 +100,7 @@ function createEventBatch(
         await tx
           .update(runs)
           .set({
-            projection: sql`${serialized}::jsonb`,
+            projection,
             streamState: streamStateOf(projection, Buffer.byteLength(serialized)),
           })
           .where(eq(runs.id, run.id));
@@ -461,7 +461,7 @@ export class RunRepository {
           eq(runs.id, claim.id),
           eq(runs.workerId, claim.workerId),
           eq(runs.fence, claim.fence),
-          gt(runs.leaseUntil, sql`now()`),
+          gt(runs.leaseUntil, new Date()),
           inArray(runs.state, ["running", "cancelling", "waiting"]),
         ),
       )
@@ -528,7 +528,7 @@ export class RunRepository {
       const bytes = Buffer.byteLength(serialized);
       if (bytes > 4 * 1024 * 1024) throw new DomainError("CONFLICT", "Run output exceeded its storage limit");
       positions = streamStateOf(projection, bytes);
-      projectionUpdate = { projection: sql`${serialized}::jsonb` };
+      projectionUpdate = { projection };
     }
     await tx
       .update(runs)

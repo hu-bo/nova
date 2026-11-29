@@ -7,10 +7,12 @@ export const providerIds = [
   "deepseek",
   "minimax",
   "minimax-anthropic",
+  "qianwen",
+  "qianwen-anthropic",
 ] as const;
 export type ProviderId = (typeof providerIds)[number];
 export type ProviderProtocol = "openai" | "anthropic";
-export type ReasoningFormat = "none" | "openai" | "anthropic" | "deepseek" | "minimax";
+export type ReasoningFormat = "none" | "openai" | "anthropic" | "deepseek" | "minimax" | "qwen";
 
 export interface ModelProviderDefinition {
   readonly id: ProviderId;
@@ -73,6 +75,24 @@ export const modelProviders = {
     reasoningFormat: "minimax",
     thinkingLevels: minimaxThinkingLevels,
   },
+  qianwen: {
+    id: "qianwen",
+    label: "Qianwen (OpenAI)",
+    defaultBaseURL: "https://maas.qianwenaiapi.com/compatible-mode/v1",
+    protocol: "openai",
+    reasoningFormat: "qwen",
+    // 平台对各模型系列做档位别名归一（如 Qwen3.8 的 high/max→xhigh），模型级配置再收窄。
+    thinkingLevels,
+  },
+  "qianwen-anthropic": {
+    id: "qianwen-anthropic",
+    label: "Qianwen (Anthropic)",
+    // 该入口仅提供 Messages API，无 /models 模型列表端点。
+    defaultBaseURL: "https://maas.qianwenaiapi.com/apps/anthropic/v1",
+    protocol: "anthropic",
+    reasoningFormat: "qwen",
+    thinkingLevels,
+  },
 } as const satisfies Record<ProviderId, ModelProviderDefinition>;
 
 export const providerCatalog: readonly ModelProviderDefinition[] = providerIds.map((id) => modelProviders[id]);
@@ -85,6 +105,7 @@ export function resolveProviderId(route: {
 }): ProviderId {
   if (route.provider) return route.provider;
   if (route.reasoningFormat === "minimax") return route.protocol === "anthropic" ? "minimax-anthropic" : "minimax";
+  if (route.reasoningFormat === "qwen") return "qianwen";
   if (route.protocol === "anthropic") return "anthropic";
   if (route.reasoningFormat === "deepseek") return "deepseek";
   if (route.reasoningFormat === "openai") return "openai";

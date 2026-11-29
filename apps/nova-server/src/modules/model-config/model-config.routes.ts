@@ -11,11 +11,13 @@ import {
   getUsageQuerySchema,
   modelIdParamsSchema,
   modelSchema,
+  providerCredentialSchema,
   providerIdParamsSchema,
   providerSchema,
   providerAdapterDescriptorSchema,
   updateModelBodySchema,
   updateProviderBodySchema,
+  upstreamModelSchema,
   usageReportSchema,
 } from "./model-config.schema.js";
 import type { ModelConfigService } from "./model-config.service.js";
@@ -86,6 +88,40 @@ export async function modelConfigRoutes(app: FastifyInstance, service: ModelConf
     },
     async (request) =>
       success(await service.updateProvider(request.params.providerId, request.body, requirePrincipal(request))),
+  );
+
+  typed.get(
+    "/providers/:providerId/credential",
+    {
+      schema: {
+        operationId: "revealProviderCredential",
+        tags: ["model-config"],
+        params: providerIdParamsSchema,
+        response: { 200: okEnvelope(providerCredentialSchema), ...adminErrorResponses },
+      },
+    },
+    async (request) => {
+      const data = providerCredentialSchema.parse(await service.revealProviderCredential(request.params.providerId));
+      // 明文凭据只写日志事件用于追责，绝不记录 data.credential 本身。
+      request.log.info(
+        { providerId: request.params.providerId, revealedBy: requirePrincipal(request).localUserId },
+        "Provider credential revealed",
+      );
+      return success(data);
+    },
+  );
+
+  typed.get(
+    "/providers/:providerId/upstream-models",
+    {
+      schema: {
+        operationId: "listProviderUpstreamModels",
+        tags: ["model-config"],
+        params: providerIdParamsSchema,
+        response: { 200: okEnvelope(upstreamModelSchema.array()), ...adminErrorResponses },
+      },
+    },
+    async (request) => success(upstreamModelSchema.array().parse(await service.listUpstreamModels(request.params.providerId))),
   );
 
   typed.delete(

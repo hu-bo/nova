@@ -8,7 +8,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <Toast.Provider placement="top" />
+        <Toast.Provider placement="bottom end" />
         {children}
       </AuthProvider>
     </QueryClientProvider>

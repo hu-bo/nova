@@ -1,7 +1,5 @@
-import { LogOut, Menu, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { LogOut } from "lucide-react";
 import { Link, Outlet, useLocation } from "@tanstack/react-router";
-import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth";
 
 import { navigation } from "../navigation";
@@ -9,140 +7,92 @@ import { navigation } from "../navigation";
 export function ConsoleLayout() {
   const auth = useAuth();
   const location = useLocation();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const mobileDialogRef = useRef<HTMLDialogElement>(null);
-  const active = navigation.find((item) => location.pathname.startsWith(item.to)) ?? navigation[0]!;
-
-  useEffect(() => {
-    const dialog = mobileDialogRef.current;
-    if (!dialog) return;
-    if (mobileOpen && !dialog.open) dialog.showModal();
-    if (!mobileOpen && dialog.open) dialog.close();
-  }, [mobileOpen]);
+  const active = navigation.find((item) => location.pathname.startsWith(item.to)) ?? navigation[1]!;
 
   return (
     <div className="min-h-screen bg-background">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 border-r border-border bg-surface lg:flex lg:flex-col">
+      <aside
+        aria-label="主导航"
+        className="flex flex-col border-b border-border bg-sidebar md:fixed md:inset-y-0 md:left-0 md:z-40 md:w-64 md:border-b-0 md:border-r"
+      >
         <Brand />
-        <Navigation onNavigate={() => setMobileOpen(false)} />
-        <div className="mt-auto border-t border-border p-4">
-          <div className="rounded-xl bg-surface-secondary p-3 ring-1 ring-border">
-            <p className="truncate text-sm font-semibold text-foreground">{auth.displayName || "管理员"}</p>
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              {import.meta.env.DEV ? "本地开发会话" : "Casdoor 管理会话"}
-            </p>
-            <Button variant="ghost" size="sm" className="mt-3 w-full justify-start gap-2" onPress={auth.logout}>
-              <LogOut className="size-4" aria-hidden="true" />
-              退出登录
-            </Button>
-          </div>
+        <Navigation />
+        <div className="mt-auto hidden shrink-0 border-t border-border px-3 py-2 md:block">
+          <Account name={auth.displayName || "管理员"} onLogout={auth.logout} />
         </div>
       </aside>
 
-      <header className="fixed inset-x-0 top-0 z-20 flex h-16 items-center justify-between border-b border-border bg-surface/95 px-4 backdrop-blur lg:left-64 lg:px-8">
-        <div className="flex min-w-0 items-center gap-3">
-          <Button
-            variant="ghost"
-            isIconOnly
-            aria-label="打开导航"
-            className="text-muted-foreground lg:hidden"
-            onPress={() => setMobileOpen(true)}
-          >
-            <Menu className="size-5" aria-hidden="true" />
-          </Button>
-          <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-foreground">{active.label}</p>
-            <p className="hidden text-xs text-muted-foreground sm:block">模型配置管理 · 不在推理请求路径中</p>
+      <div className="md:ml-64">
+        <header className="sticky top-0 z-30 flex h-[54px] items-center justify-between gap-3 border-b border-border bg-surface/90 px-3.5 backdrop-blur md:px-6">
+          <p className="truncate text-xs font-semibold text-ink-soft">{active.label}</p>
+          <div className="flex shrink-0 items-center gap-3">
+            <span className="hidden text-[11px] text-muted-foreground lg:inline">模型配置管理 · 不在推理请求路径中</span>
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-success-soft bg-success-soft px-2 py-1 text-[10px] font-bold text-success before:size-1.5 before:rounded-full before:bg-success before:content-['']">
+              管理面
+            </span>
           </div>
-        </div>
-        <span className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-success/10 px-3 py-1.5 text-xs font-semibold text-success">
-          <span className="size-2 rounded-full bg-success" aria-hidden="true" />
-          管理面
-        </span>
-      </header>
+        </header>
 
-      <dialog
-        ref={mobileDialogRef}
-        aria-label="主导航"
-        className="fixed inset-0 z-40 m-0 h-dvh max-h-none max-w-none bg-transparent p-0 backdrop:bg-transparent lg:hidden"
-        onCancel={(event) => {
-          event.preventDefault();
-          setMobileOpen(false);
-        }}
-        onClose={() => setMobileOpen(false)}
-      >
-        <button
-          type="button"
-          className="absolute inset-y-0 right-0 left-[min(20rem,86vw)] bg-foreground/40"
-          aria-label="关闭导航"
-          onClick={() => setMobileOpen(false)}
-        />
-        <aside className="relative flex h-full w-[min(20rem,86vw)] flex-col bg-surface shadow-2xl">
-          <div className="flex items-center justify-between">
-            <Brand />
-            <Button
-              variant="ghost"
-              isIconOnly
-              aria-label="关闭导航"
-              className="mr-4 text-muted-foreground"
-              onPress={() => setMobileOpen(false)}
-            >
-              <X className="size-5" aria-hidden="true" />
-            </Button>
-          </div>
-          <Navigation onNavigate={() => setMobileOpen(false)} />
-          <div className="mt-auto border-t border-border p-4">
-            <Button variant="ghost" size="sm" className="w-full justify-start gap-2" onPress={auth.logout}>
-              <LogOut className="size-4" aria-hidden="true" />
-              退出登录
-            </Button>
-          </div>
-        </aside>
-      </dialog>
-
-      <main className="pt-16 lg:ml-64">
-        <div className="mx-auto max-w-[1600px] p-4 sm:p-6 lg:p-6">
+        <main className="mx-auto max-w-[1560px] px-3 py-4 md:px-6 md:py-5">
           <Outlet />
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   );
 }
 
 function Brand() {
   return (
-    <div className="flex h-20 items-center gap-3 px-5">
-      <div className="grid size-10 place-items-center rounded-xl bg-accent text-sm font-black text-accent-foreground shadow-sm">
+    <div className="flex h-[54px] shrink-0 items-center gap-2.5 border-b border-border px-4 md:h-[49px]">
+      <div className="grid size-7 shrink-0 place-items-center rounded-[10px] bg-accent text-sm font-extrabold text-accent-foreground">
         N
       </div>
-      <div>
-        <p className="font-bold tracking-tight text-foreground">Nova Control</p>
-        <p className="text-xs text-muted-foreground">Model configuration</p>
+      <div className="min-w-0">
+        <p className="truncate text-sm font-bold tracking-tight text-foreground">Nova</p>
+        <p className="mt-px text-[9px] font-medium tracking-wide text-muted-foreground">Coding workspace</p>
       </div>
     </div>
   );
 }
 
-function Navigation({ onNavigate }: { onNavigate: () => void }) {
+function Navigation() {
   return (
-    <nav className="space-y-1 px-3 py-3" aria-label="模型配置导航">
+    <nav
+      aria-label="模型配置导航"
+      className="flex gap-1 overflow-x-auto p-2 md:grid md:flex-1 md:content-start md:overflow-y-auto md:p-3"
+    >
       {navigation.map((item) => (
         <Link
           key={item.to}
           to={item.to}
-          onClick={onNavigate}
           activeOptions={{ includeSearch: false }}
-          className="flex items-center gap-3 rounded-xl px-3 py-2.5 transition"
-          activeProps={{ className: "bg-accent-soft text-accent ring-1 ring-accent/30" }}
-          inactiveProps={{ className: "text-muted-foreground hover:bg-surface-secondary hover:text-foreground" }}
+          activeProps={{ "aria-current": "page" as const }}
+          className="inline-flex min-h-[34px] shrink-0 items-center gap-2.5 rounded-md px-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-surface-secondary hover:text-foreground aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent-soft-foreground md:min-h-[37px] md:w-full aria-[current=page]:md:shadow-[inset_2px_0_var(--accent)]"
         >
-          <item.icon className="size-5 shrink-0" aria-hidden="true" />
-          <span className="min-w-0">
-            <span className="block text-sm font-semibold">{item.label}</span>
-            <span className="block text-xs opacity-70">{item.description}</span>
-          </span>
+          <item.icon className="size-[17px] shrink-0" aria-hidden="true" />
+          <span className="truncate">{item.label}</span>
         </Link>
       ))}
     </nav>
+  );
+}
+
+function Account({ name, onLogout }: { name: string; onLogout: () => void }) {
+  return (
+    <div className="flex min-w-0 items-center gap-2 px-1 py-1">
+      <div className="grid size-7 shrink-0 place-items-center rounded-full bg-accent-soft text-[11px] font-bold text-accent-soft-foreground">
+        {name.slice(0, 1)}
+      </div>
+      <p className="min-w-0 truncate text-[11px] font-semibold text-ink-soft">{name}</p>
+      <button
+        type="button"
+        onClick={onLogout}
+        aria-label="退出登录"
+        title="退出登录"
+        className="ml-auto grid size-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-secondary hover:text-foreground"
+      >
+        <LogOut className="size-[15px]" aria-hidden="true" />
+      </button>
+    </div>
   );
 }

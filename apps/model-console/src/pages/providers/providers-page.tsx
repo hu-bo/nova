@@ -1,17 +1,27 @@
 import { useQuery } from "@tanstack/react-query";
-import { Check, Clipboard, KeyRound, Pencil, Plus, Power, ServerCog, Trash2 } from "lucide-react";
+import { KeyRound, Power, RefreshCw, ServerCog, X } from "lucide-react";
 import { useState } from "react";
 import type { Provider } from "@/api/client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { PageHeader, StatusBadge } from "@/components/page";
+import { CredentialCopyIcon } from "@/features/providers/components/credential-copy-icon";
+import {
+  ClipText,
+  Metric,
+  PageHeader,
+  StatusBadge,
+  tableCellClass,
+  tableHeadClass,
+  tableSublineClass,
+} from "@/components/page";
+import { Panel, PanelFoot, PanelSearch, PanelToolbar, TableScroll } from "@/components/panel";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/feedback";
-import { Table, tableCellClass, tableHeadClass } from "@/components/ui/table";
 import {
   ProviderForm,
   providerQueryOptions,
   providerAdapterQueryOptions,
+  useProviderCredentialCopy,
   useProviderMutations,
 } from "@/features/providers";
 
@@ -33,21 +43,29 @@ const CONFIRMATION_COPY = {
   },
 } as const;
 
+/** 行内文本匹配（原型表格搜索）：任一展示字段命中即保留。 */
+function matchesTerm(provider: Provider, label: string, term: string) {
+  return [provider.name, label, provider.baseUrl, provider.credentialMasked].some((text) =>
+    text?.toLowerCase().includes(term),
+  );
+}
+
 export function ProvidersPage() {
   const query = useQuery(providerQueryOptions());
   const adaptersQuery = useQuery(providerAdapterQueryOptions());
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Provider | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
-
-  const handleCopy = async (provider: Provider) => {
-    await navigator.clipboard.writeText(provider.credentialMasked);
-    setCopiedId(provider.id);
-    setTimeout(() => setCopiedId(null), 2000);
-  };
+  const [term, setTerm] = useState("");
+  const { copy, pendingId, copiedId } = useProviderCredentialCopy();
   const { saveMutation, stateMutation, deleteMutation } = useProviderMutations(editing);
   const providers = query.data ?? [];
+  const adapterLabel = (provider: Provider) =>
+    adaptersQuery.data?.find((adapter) => adapter.id === provider.adapterId)?.label ?? provider.adapterId ?? "旧配置";
+  const visible = providers.filter((provider) => {
+    const needle = term.trim().toLowerCase();
+    return !needle || matchesTerm(provider, adapterLabel(provider), needle);
+  });
   const confirm = confirmation
     ? {
         ...CONFIRMATION_COPY[confirmation.kind],
@@ -57,144 +75,139 @@ export function ProvidersPage() {
       }
     : null;
 
-  /** Provider 主体按优先级呈现：加载中 → 出错 → 空列表 → Provider 表格。 */
+  /** Provider 主体按优先级呈现：加载中 → 出错 → 空列表 → Provider 面板。 */
   function renderProviderList() {
     if (query.isLoading) return <LoadingState label="正在加载 Provider" />;
     if (query.error) return <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
     if (providers.length === 0)
       return (
-        <Card>
+        <Panel>
           <EmptyState
             icon={<ServerCog className="size-5" />}
             title="还没有 Provider"
             description="先添加一个官方或中转商连接，之后才能注册模型。"
             action={
-              <Button variant="primary" onPress={() => setFormOpen(true)}>
+              <Button variant="primary" size="sm" onPress={() => setFormOpen(true)}>
                 添加第一个 Provider
               </Button>
             }
           />
-        </Card>
+        </Panel>
       );
     return (
-      <Table variant="secondary" className="overflow-clip rounded-xl bg-surface ring-1 ring-border">
-        <Table.ScrollContainer>
-          <Table.Content aria-label="Provider 列表" className="w-full min-w-[760px]">
-            <Table.Header>
-              <Table.Column isRowHeader className={`${tableHeadClass} rounded-none px-3 py-2`}>
-                名称
-              </Table.Column>
-              <Table.Column className={`${tableHeadClass} px-3 py-2`}>供应商</Table.Column>
-              <Table.Column className={`${tableHeadClass} px-3 py-2`}>连接地址</Table.Column>
-              <Table.Column className={`${tableHeadClass} px-3 py-2`}>凭据</Table.Column>
-              <Table.Column className={`${tableHeadClass} px-3 py-2`}>可见范围</Table.Column>
-              <Table.Column className={`${tableHeadClass} px-3 py-2`}>状态</Table.Column>
-              <Table.Column className={`${tableHeadClass} rounded-none px-3 py-2 text-right`}>操作</Table.Column>
-            </Table.Header>
-            <Table.Body>
-              {providers.map((provider) => (
-                <Table.Row key={provider.id}>
-                  <Table.Cell className={`${tableCellClass} max-w-[180px] font-semibold text-foreground`}>
-                    <span className="block truncate" title={provider.name}>
-                      {provider.name}
-                    </span>
-                  </Table.Cell>
-                  <Table.Cell className={tableCellClass}>
-                    <span
-                      className="inline-block max-w-[150px] truncate rounded-lg bg-surface-tertiary px-2 py-0.5 align-middle font-mono text-xs leading-5 text-foreground"
-                      title={
-                        adaptersQuery.data?.find((adapter) => adapter.id === provider.adapterId)?.label ??
-                        provider.adapterId ??
-                        "旧配置"
-                      }
-                    >
-                      {adaptersQuery.data?.find((adapter) => adapter.id === provider.adapterId)?.label ??
-                        provider.adapterId ??
-                        "旧配置"}
-                    </span>
-                  </Table.Cell>
-                  <Table.Cell className={`${tableCellClass} max-w-xs font-mono text-xs`}>
-                    <span className="block truncate" title={provider.baseUrl}>
-                      {provider.baseUrl}
-                    </span>
-                  </Table.Cell>
-                  <Table.Cell className={tableCellClass}>
-                    <div className="flex items-center gap-1.5">
-                      <span className="max-w-[150px] truncate font-mono text-xs" title={provider.credentialMasked}>
-                        {provider.credentialMasked}
-                      </span>
-                      <button
-                        onClick={() => void handleCopy(provider)}
-                        className="flex-shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-surface-tertiary hover:text-foreground"
-                        aria-label="复制凭据"
-                      >
-                        {copiedId === provider.id ? (
-                          <Check className="size-3.5 text-success" />
-                        ) : (
-                          <Clipboard className="size-3.5" />
-                        )}
-                      </button>
-                    </div>
-                  </Table.Cell>
-                  <Table.Cell className={tableCellClass}>
-                    <span
-                      className={`inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 align-middle text-xs font-semibold leading-none ${provider.isPublic ? "bg-success/10 text-success" : "bg-surface-tertiary text-muted-foreground"}`}
-                    >
-                      {provider.isPublic ? "公开" : "仅创建者"}
-                    </span>
-                  </Table.Cell>
-                  <Table.Cell className={tableCellClass}>
-                    <StatusBadge enabled={provider.enabled} />
-                  </Table.Cell>
-                  <Table.Cell className={`${tableCellClass} text-right`}>
-                    <div className="flex flex-nowrap justify-end gap-1">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`编辑 ${provider.name}`}
-                        onPress={() => {
-                          setEditing(provider);
-                          setFormOpen(true);
-                        }}
-                      >
-                        <Pencil className="size-4" />
-                        编辑
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onPress={() =>
-                          provider.enabled
-                            ? setConfirmation({ kind: "disable", provider })
-                            : stateMutation.mutate({ provider, enabled: true })
-                        }
-                      >
-                        <Power className="size-4" />
-                        {provider.enabled ? "停用" : "启用"}
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-danger hover:bg-danger/10 hover:text-danger"
-                        aria-label={`删除 ${provider.name}`}
-                        isIconOnly
-                        onPress={() => setConfirmation({ kind: "delete", provider })}
-                      >
-                        <Trash2 className="size-4" />
-                      </Button>
-                    </div>
-                  </Table.Cell>
-                </Table.Row>
-              ))}
-            </Table.Body>
-          </Table.Content>
-        </Table.ScrollContainer>
-      </Table>
+      <Panel>
+        <PanelToolbar title="Provider 列表" count={providers.length}>
+          <PanelSearch label="搜索 Provider" placeholder="搜索连接" value={term} onChange={setTerm} />
+          <Button size="sm" onPress={() => void query.refetch()} isDisabled={query.isFetching}>
+            <RefreshCw className={`size-3.5 ${query.isFetching ? "animate-spin" : ""}`} aria-hidden="true" />
+            刷新
+          </Button>
+        </PanelToolbar>
+        <TableScroll>
+          <table aria-label="Provider 列表" className="w-full min-w-[860px] border-collapse text-left">
+            <thead>
+              <tr>
+                <th className={`${tableHeadClass} font-bold`}>名称</th>
+                <th className={tableHeadClass}>供应商</th>
+                <th className={tableHeadClass}>连接地址</th>
+                <th className={tableHeadClass}>凭据</th>
+                <th className={tableHeadClass}>可见范围</th>
+                <th className={tableHeadClass}>状态</th>
+                <th className={`${tableHeadClass} text-right`}>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((provider) => {
+                const label = adapterLabel(provider);
+                return (
+                  <tr key={provider.id} className="transition-colors hover:bg-surface-hover">
+                    <td className={tableCellClass}>
+                      <ClipText text={provider.name} className="max-w-[150px] font-semibold text-foreground" />
+                    </td>
+                    <td className={tableCellClass}>
+                      <Badge variant="tag" title={`${label} · ${provider.protocol}`} className="max-w-[145px]">
+                        <span className="clip">{label}</span>
+                      </Badge>
+                    </td>
+                    <td className={tableCellClass}>
+                      <ClipText text={provider.baseUrl} className="font-mono text-[11px]" />
+                    </td>
+                    <td className={tableCellClass}>
+                      <div className="flex items-center gap-1">
+                        <ClipText
+                          text={provider.credentialMasked}
+                          className="max-w-[135px] font-mono text-[11px]"
+                        />
+                        <button
+                          onClick={() => void copy(provider.id)}
+                          aria-label={`复制 ${provider.name} 密钥`}
+                          disabled={pendingId === provider.id}
+                          className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-tertiary hover:text-accent disabled:opacity-60"
+                        >
+                          <CredentialCopyIcon
+                            copied={copiedId === provider.id}
+                            pending={pendingId === provider.id}
+                          />
+                        </button>
+                      </div>
+                    </td>
+                    <td className={tableCellClass}>
+                      <Badge variant={provider.isPublic ? "success" : "default"}>
+                        {provider.isPublic ? "公开" : "仅创建者"}
+                      </Badge>
+                    </td>
+                    <td className={tableCellClass}>
+                      <StatusBadge enabled={provider.enabled} />
+                    </td>
+                    <td className={`${tableCellClass} text-right`}>
+                      <div className="flex items-center justify-end gap-0.5 whitespace-nowrap">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          aria-label={`编辑 ${provider.name}`}
+                          onPress={() => {
+                            setEditing(provider);
+                            setFormOpen(true);
+                          }}
+                        >
+                          编辑
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onPress={() =>
+                            provider.enabled
+                              ? setConfirmation({ kind: "disable", provider })
+                              : stateMutation.mutate({ provider, enabled: true })
+                          }
+                        >
+                          {provider.enabled ? "停用" : "启用"}
+                        </Button>
+                        <button
+                          aria-label={`删除 ${provider.name}`}
+                          onClick={() => setConfirmation({ kind: "delete", provider })}
+                          className="grid size-[27px] shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-danger-soft hover:text-danger"
+                        >
+                          <X className="size-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </TableScroll>
+        {visible.length === 0 && (
+          <p className={`px-3 py-8 text-center ${tableSublineClass}`}>没有匹配「{term.trim()}」的 Provider。</p>
+        )}
+        <PanelFoot>长名称、地址和凭据不会撑开列；悬停或键盘聚焦可查看完整值，标签统一单行对齐。</PanelFoot>
+      </Panel>
     );
   }
 
   return (
-    <div className="space-y-5">
+    <div>
       <PageHeader
         eyebrow="Connections"
         title="Provider 连接"
@@ -202,28 +215,28 @@ export function ProvidersPage() {
         action={
           <Button
             variant="primary"
+            size="sm"
             onPress={() => {
               setEditing(null);
               setFormOpen(true);
             }}
           >
-            <Plus className="size-4" aria-hidden="true" />
-            添加 Provider
+            ＋ 添加 Provider
           </Button>
         }
       />
       {!query.isLoading && !query.error && (
-        <div className="grid gap-3 sm:grid-cols-3">
-          <Metric label="Provider" value={providers.length} icon={<ServerCog className="size-5" />} />
+        <div className="mb-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          <Metric label="Provider" value={providers.length} icon={<ServerCog className="size-4" />} />
           <Metric
             label="已启用"
             value={providers.filter((item) => item.enabled).length}
-            icon={<Power className="size-5" />}
+            icon={<Power className="size-4" />}
           />
           <Metric
             label="已托管凭据"
             value={providers.filter((item) => item.credentialMasked).length}
-            icon={<KeyRound className="size-5" />}
+            icon={<KeyRound className="size-4" />}
           />
         </div>
       )}
@@ -258,17 +271,5 @@ export function ProvidersPage() {
         />
       )}
     </div>
-  );
-}
-
-function Metric({ label, value, icon }: { label: string; value: number; icon: React.ReactNode }) {
-  return (
-    <Card className="flex items-center gap-3 p-3">
-      <div className="grid size-9 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">{icon}</div>
-      <div>
-        <p className="text-2xl font-bold text-foreground">{value}</p>
-        <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      </div>
-    </Card>
   );
 }

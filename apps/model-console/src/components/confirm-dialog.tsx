@@ -1,6 +1,6 @@
 import { AlertTriangle, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, dialogFooterClass } from "@/components/ui/dialog";
 
 export function ConfirmDialog({
   open,
@@ -32,16 +32,16 @@ export function ConfirmDialog({
       }}
     >
       <div
-        className={`flex gap-3 rounded-xl p-4 ring-1 ${danger ? "bg-danger/10 text-danger ring-danger/30" : "bg-warning/10 text-warning-foreground ring-warning/30"}`}
+        className={`flex gap-2.5 rounded-md p-3 text-xs leading-5 ring-1 ${danger ? "bg-danger-soft text-danger ring-danger/25" : "bg-warning-soft text-warning ring-warning/25"}`}
       >
-        <AlertTriangle className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-        <p className="text-sm leading-6">此操作会立即影响后续模型配置，请确认当前资源与影响范围。</p>
+        <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <p>此操作会立即影响后续模型配置，请确认当前资源与影响范围。</p>
       </div>
-      <div className="mt-6 flex justify-end gap-3">
-        <Button type="button" onPress={onClose} isDisabled={pending}>
+      <div className={dialogFooterClass}>
+        <Button type="button" size="sm" onPress={onClose} isDisabled={pending}>
           取消
         </Button>
-        <Button type="button" variant={danger ? "danger" : "primary"} onPress={onConfirm} isDisabled={pending}>
+        <Button type="button" variant={danger ? "danger" : "primary"} size="sm" onPress={onConfirm} isDisabled={pending}>
           {pending && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}
           {pending ? "正在处理" : confirmLabel}
         </Button>

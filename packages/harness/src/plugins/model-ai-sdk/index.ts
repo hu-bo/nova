@@ -47,7 +47,7 @@ const routeSchema = z
     images: z.boolean().default(false),
     files: z.boolean().default(false),
     parallelToolCalls: z.boolean().optional(),
-    reasoningFormat: z.enum(["none", "openai", "anthropic", "deepseek", "minimax"]).optional(),
+    reasoningFormat: z.enum(["none", "openai", "anthropic", "deepseek", "minimax", "qwen"]).optional(),
   })
   .strict();
 const configSchema = z

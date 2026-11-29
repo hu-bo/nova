@@ -374,6 +374,11 @@ test("configured model delegates protocol handling and logs safe correlated fail
       } else if ("transportError" in scenario) {
         await assert.rejects(consume, { code: "MODEL_TRANSPORT" });
         assert.equal(logs.find((entry) => entry.msg === "Model stream failed")!.errorCode, "MODEL_TRANSPORT");
+        // 连接层原因单独成行：错误码可读，错误原文（这里同样是 secret）不入日志。
+        assert.equal(
+          logs.find((entry) => entry.msg === "Model request failed before response")!.transportError,
+          "Error (ECONNRESET)",
+        );
       } else if ("deferred" in scenario) {
         // 不规范的工具调用不再终止这一轮：原文交给工具层判定，日志只留结构、ID 和长度。
         await consume();

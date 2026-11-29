@@ -2,6 +2,7 @@ import {
   listModels as fetchModels,
   listProviders as fetchProviders,
   listProviderAdapters as fetchProviderAdapters,
+  listProviderUpstreamModels as fetchUpstreamModels,
 } from "@/api/generated/model-config";
 import { ApiClientError } from "@/api/errors";
 
@@ -11,6 +12,7 @@ export {
   deleteModel,
   deleteProvider,
   getUsage,
+  revealProviderCredential,
   updateModel,
   updateProvider,
 } from "@/api/generated/model-config";
@@ -35,6 +37,10 @@ export async function listProviderAdapters(options?: Parameters<typeof fetchProv
   return requireList(await fetchProviderAdapters(options), "供应商");
 }
 
+export async function listProviderUpstreamModels(providerId: string, options?: Parameters<typeof fetchUpstreamModels>[1]) {
+  return requireList(await fetchUpstreamModels(providerId, options), "上游模型");
+}
+
 export type {
   CreateModelBody as CreateModel,
   CreateModelBodyInputModalitiesItem as InputModality,
@@ -49,6 +55,7 @@ export type {
   ListModels200Item as Model,
   ListProviders200Item as Provider,
   ListProviderAdapters200Item as ProviderAdapter,
+  ListProviderUpstreamModels200Item as UpstreamModel,
   UpdateModelBody as UpdateModel,
   UpdateProviderBody as UpdateProvider,
 } from "@/api/generated/model-config";

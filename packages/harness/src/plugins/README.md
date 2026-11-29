@@ -28,9 +28,9 @@ Plugins 是框架能力的实现与组合层。每个插件通过 Manifest 声�
 
 ## 模型供应商边界
 
-`aiSdkModelPlugin` 统一处理模型请求、流事件、usage、工具调用与续写。宿主选择 `provider`（`openai`、`openai-compatible`、`anthropic`、`deepseek`、`minimax` 或 `minimax-anthropic`），传入凭证和模型能力，并可覆盖 `baseURL`。默认地址、协议和可映射的推理等级由 `providerCatalog` 导出；控制台应消费该目录，不再维护第二份供应商规则。
+`aiSdkModelPlugin` 统一处理模型请求、流事件、usage、工具调用与续写。宿主选择 `provider`（`openai`、`openai-compatible`、`anthropic`、`deepseek`、`minimax`、`minimax-anthropic`、`qianwen` 或 `qianwen-anthropic`），传入凭证和模型能力，并可覆盖 `baseURL`。默认地址、协议和可映射的推理等级由 `providerCatalog` 导出；控制台应消费该目录，不再维护第二份供应商规则。
 
-每个供应商的 SDK 和参数适配位于 `providers.ts` 注册表。共享流水线只接收标准 `reasoningEffort`，供应商差异不进入业务模块。DeepSeek 不接受 `medium`，插件按其 SDK 约定映射到 `high`；MiniMax 目录不提供 `off`，避免把关闭推理伪装成较低等级。模型实际支持的等级仍由宿主配置进一步限制。
+每个供应商的 SDK 和参数适配位于 `providers.ts` 注册表。共享流水线只接收标准 `reasoningEffort`，供应商差异不进入业务模块。DeepSeek 不接受 `medium`，插件按其 SDK 约定映射到 `high`；MiniMax 目录不提供 `off`，避免把关闭推理伪装成较低等级；千问 compatible 入口以 `enable_thinking` + `reasoning_effort` 控制（`off` 映射为 `enable_thinking: false`，其余档位由平台按模型系列别名归一），Anthropic 入口沿用 `thinking.budget_tokens` 方言。模型实际支持的等级仍由宿主配置进一步限制。
 
 插件第二参数可注入 `fetch`、`resolveImageUrl`、结构化 `logger` 和 `requestTimeoutMs`。宿主负责鉴权、凭证解析、私有图片 URL 与持久化；插件负责超时、取消、8 MiB 响应上限和安全错误转换。生产与测试使用同一 SDK 通路，工具仍由 Harness 执行，SDK 不执行远程工具或自行推进多步。
 

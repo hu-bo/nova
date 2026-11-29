@@ -7,12 +7,16 @@ import { Button } from "@/components/ui/button";
 
 export function LoadingState({ label = "正在加载" }: { label?: string }) {
   return (
-    <div role="status" aria-label={label} className="grid min-h-40 gap-3 py-2">
+    <div
+      role="status"
+      aria-label={label}
+      className="overflow-hidden rounded-lg border border-border bg-surface p-3 shadow-panel"
+    >
       <span className="sr-only">{label}</span>
       <HeroUISkeleton className="h-3 w-28 rounded-full" />
-      <HeroUISkeleton className="h-14 rounded-xl" />
-      <HeroUISkeleton className="h-14 rounded-xl" />
-      <HeroUISkeleton className="h-14 w-4/5 rounded-xl" />
+      <HeroUISkeleton className="mt-3 h-9 rounded-md" />
+      <HeroUISkeleton className="mt-2 h-9 rounded-md" />
+      <HeroUISkeleton className="mt-2 h-9 w-4/5 rounded-md" />
     </div>
   );
 }
@@ -26,28 +30,28 @@ export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () =>
       status={forbidden ? "warning" : "danger"}
       data-slot="alert"
       className={cn(
-        "rounded-xl p-5",
-        forbidden ? "bg-warning/10 text-warning-foreground" : "bg-danger/10 text-danger-foreground",
+        "rounded-lg p-4 ring-1",
+        forbidden ? "bg-warning-soft ring-warning/25" : "bg-danger-soft ring-danger/25",
       )}
     >
       <HeroUIAlert.Indicator className="mt-0.5 shrink-0">
         {forbidden ? (
-          <ShieldAlert className="size-5 text-warning" aria-hidden="true" />
+          <ShieldAlert className="size-4 text-warning" aria-hidden="true" />
         ) : (
-          <AlertCircle className="size-5 text-danger" aria-hidden="true" />
+          <AlertCircle className="size-4 text-danger" aria-hidden="true" />
         )}
       </HeroUIAlert.Indicator>
       <HeroUIAlert.Content>
-        <HeroUIAlert.Title className={cn("font-semibold", forbidden ? "text-warning" : "text-danger")}>
+        <HeroUIAlert.Title className={cn("text-sm font-bold", forbidden ? "text-warning" : "text-danger")}>
           {forbidden ? "需要管理员权限" : "加载失败"}
         </HeroUIAlert.Title>
         <HeroUIAlert.Description
-          className={cn("mt-1 break-words text-sm leading-6", forbidden ? "text-warning" : "text-danger")}
+          className={cn("mt-1 break-words text-xs leading-5", forbidden ? "text-warning" : "text-danger")}
         >
           {notified ? "请重试，或稍后重新打开此页面。" : errorMessage(error)}
         </HeroUIAlert.Description>
         {onRetry && !forbidden && (
-          <Button type="button" variant="secondary" className="mt-3" onPress={onRetry}>
+          <Button type="button" variant="secondary" size="sm" className="mt-3" onPress={onRetry}>
             重试
           </Button>
         )}
@@ -68,11 +72,13 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex min-h-48 flex-col items-center justify-center px-6 py-10 text-center">
-      <div className="mb-4 grid size-11 place-items-center rounded-xl bg-muted text-muted-foreground">{icon}</div>
-      <h3 className="font-semibold text-foreground">{title}</h3>
-      <p className="mt-2 max-w-md text-sm leading-6 text-muted-foreground">{description}</p>
-      {action && <div className="mt-5">{action}</div>}
+    <div className="flex min-h-40 flex-col items-center justify-center px-5 py-10 text-center">
+      <div className="mb-3 grid size-9 place-items-center rounded-lg bg-surface-tertiary text-muted-foreground">
+        {icon}
+      </div>
+      <h3 className="text-sm font-semibold text-ink-soft">{title}</h3>
+      <p className="mt-1.5 max-w-md text-xs leading-5 text-muted-foreground">{description}</p>
+      {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }

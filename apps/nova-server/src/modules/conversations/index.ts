@@ -8,7 +8,7 @@ import { createRemoteService } from "../remotes/index.js";
 import { createUserModelProfilesService } from "../model-config/index.js";
 import { createRunnerReader } from "../runners/index.js";
 import type { ArtifactService } from "../artifacts/index.js";
-import type { UploadStorage } from "../attachments/upload-storage.js";
+import type { UploadStorage } from "../attachments/index.js";
 
 export async function conversationsModule(
   app: FastifyInstance,

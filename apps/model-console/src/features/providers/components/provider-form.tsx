@@ -5,14 +5,14 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
 import { providerSchema, type ProviderFormValues } from "../provider-form.schema";
+import { useProviderCredentialCopy } from "../provider-credential";
+import { CredentialCopyIcon } from "./credential-copy-icon";
 import { formFeedbackFrom, type CreateProvider, type Provider, type UpdateProvider } from "@/api/client";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
-import { FieldLabel, Input } from "@/components/ui/form";
+import { Dialog, dialogFooterClass } from "@/components/ui/dialog";
+import { FieldLabel, Input, fieldInputClass } from "@/components/ui/form";
 import { providerAdapterQueryOptions } from "../provider-queries";
 import { ErrorState } from "@/components/ui/feedback";
-
-const fieldClass = "h-9 rounded-xl border border-field-border bg-field-background px-3";
 
 export function ProviderForm({
   open,
@@ -33,6 +33,7 @@ export function ProviderForm({
   const defaultAdapter = adapters[0];
   const dialogDescription = editing ? "留空凭据字段即可保留当前密钥。" : "配置官方或中转商的连接地址与凭据。";
   const [formError, setFormError] = useState<string | null>(null);
+  const { copy, pendingId, copiedId } = useProviderCredentialCopy();
   const {
     register,
     handleSubmit,
@@ -112,11 +113,11 @@ export function ProviderForm({
       title={editing ? "编辑 Provider" : "添加 Provider"}
       description={dialogDescription}
       onClose={close}
-      size="lg"
+      size="md"
     >
-      <form onSubmit={submit} className="min-w-0 space-y-4">
+      <form onSubmit={submit} className="min-w-0 space-y-3.5">
         {formError && (
-          <div className="rounded-xl bg-danger/10 p-3 text-sm text-danger ring-1 ring-danger/30" role="alert">
+          <div className="rounded-md bg-danger-soft p-2.5 text-xs text-danger ring-1 ring-danger/25" role="alert">
             {formError}
           </div>
         )}
@@ -145,7 +146,9 @@ export function ProviderForm({
                   field.onChange(next.id);
                 }}
               >
-                <Select.Trigger className="h-9 w-full min-w-0 rounded-xl border border-field-border bg-field-background px-3 data-[open]:border-accent">
+                <Select.Trigger
+                  className={`${fieldInputClass} w-full min-w-0 overflow-hidden whitespace-nowrap data-[open]:border-accent`}
+                >
                   <Select.Value />
                   <Select.Indicator />
                 </Select.Trigger>
@@ -170,7 +173,7 @@ export function ProviderForm({
               data-initial-focus
               placeholder="例如 Nova Production"
               autoFocus
-              className={fieldClass}
+              className={fieldInputClass}
             />
           </FieldLabel>
           <FieldLabel label="Base URL" hint="必须为 HTTPS" error={errors.baseUrl?.message}>
@@ -179,13 +182,13 @@ export function ProviderForm({
               type="url"
               placeholder="https://api.example.com/v1"
               spellCheck={false}
-              className={fieldClass}
+              className={fieldInputClass}
             />
           </FieldLabel>
         </div>
         <FieldLabel
           label={editing ? "替换凭据" : "访问凭据"}
-          hint={editing ? `当前 ${provider.credentialMasked}` : "保存后仅展示掩码"}
+          hint={editing ? undefined : "保存后仅展示掩码"}
           error={errors.credential?.message}
         >
           <Input
@@ -194,44 +197,62 @@ export function ProviderForm({
             autoComplete="new-password"
             placeholder={editing ? "留空保持不变" : "输入 API key"}
             spellCheck={false}
-            className={fieldClass}
+            className={fieldInputClass}
           />
         </FieldLabel>
+        {editing && (
+          <div className="-mt-2 flex items-center gap-2 text-[11px] text-muted-foreground">
+            <span>
+              当前 <span className="font-mono">{provider.credentialMasked}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => void copy(provider.id)}
+              aria-label="复制当前密钥"
+              disabled={pendingId === provider.id}
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium text-accent transition-colors hover:bg-surface-tertiary disabled:opacity-60"
+            >
+              <CredentialCopyIcon copied={copiedId === provider.id} pending={pendingId === provider.id} />
+              {copiedId === provider.id ? "已复制" : "复制密钥"}
+            </button>
+          </div>
+        )}
         {!editing && (
-          <label className="flex items-start gap-3 rounded-xl bg-surface-secondary p-3 ring-1 ring-border">
+          <label className="flex items-start gap-2.5 rounded-md bg-surface-secondary px-2.5 py-2 ring-1 ring-border">
             <input
               {...register("enabled")}
               type="checkbox"
               className="mt-0.5 size-4 shrink-0 accent-[color:var(--accent)]"
             />
             <span>
-              <span className="block text-sm font-semibold text-foreground">创建后立即启用</span>
-              <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
+              <span className="block text-xs font-semibold text-ink-soft">创建后立即启用</span>
+              <span className="mt-0.5 block text-[11px] leading-5 text-muted-foreground">
                 仅在地址与凭据已经确认可用时启用。
               </span>
             </span>
           </label>
         )}
-        <label className="flex items-start gap-3 rounded-xl bg-surface-secondary p-3 ring-1 ring-border">
+        <label className="flex items-start gap-2.5 rounded-md bg-surface-secondary px-2.5 py-2 ring-1 ring-border">
           <input
             {...register("isPublic")}
             type="checkbox"
             className="mt-0.5 size-4 shrink-0 accent-[color:var(--accent)]"
           />
           <span>
-            <span className="block text-sm font-semibold text-foreground">公开给所有用户</span>
-            <span className="mt-0.5 block text-xs leading-5 text-muted-foreground">
+            <span className="block text-xs font-semibold text-ink-soft">公开给所有用户</span>
+            <span className="mt-0.5 block text-[11px] leading-5 text-muted-foreground">
               关闭时只有创建该 Provider 的账号能在模型列表中使用它。
             </span>
           </span>
         </label>
-        <div className="flex justify-end gap-2 pt-1">
-          <Button type="button" onPress={close} isDisabled={pending}>
+        <div className={dialogFooterClass}>
+          <Button type="button" size="sm" onPress={close} isDisabled={pending}>
             取消
           </Button>
           <Button
             type="submit"
             variant="primary"
+            size="sm"
             isDisabled={pending || adaptersQuery.isPending || adaptersQuery.isError}
           >
             {pending && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}

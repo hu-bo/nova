@@ -7078,6 +7078,7 @@ export const GetClientConfig200ModelsItemReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type GetClientConfig200ModelsItemThinkingLevelsItem = typeof GetClientConfig200ModelsItemThinkingLevelsItem[keyof typeof GetClientConfig200ModelsItemThinkingLevelsItem];
@@ -7152,6 +7153,7 @@ export const CreateUserModelProfileBodyReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type CreateUserModelProfileBody = {
@@ -7207,6 +7209,7 @@ export const CreateUserModelProfile200ReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type CreateUserModelProfile200ThinkingLevelsItem = typeof CreateUserModelProfile200ThinkingLevelsItem[keyof typeof CreateUserModelProfile200ThinkingLevelsItem];
@@ -7276,6 +7279,7 @@ export const UpdateUserModelProfileBodyReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type UpdateUserModelProfileBody = {
@@ -7331,6 +7335,7 @@ export const UpdateUserModelProfile200ReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type UpdateUserModelProfile200ThinkingLevelsItem = typeof UpdateUserModelProfile200ThinkingLevelsItem[keyof typeof UpdateUserModelProfile200ThinkingLevelsItem];
@@ -7391,6 +7396,8 @@ export const ListProviderAdapters200ItemId = {
   deepseek: 'deepseek',
   minimax: 'minimax',
   'minimax-anthropic': 'minimax-anthropic',
+  qianwen: 'qianwen',
+  'qianwen-anthropic': 'qianwen-anthropic',
 } as const;
 
 export type ListProviderAdapters200ItemProtocol = typeof ListProviderAdapters200ItemProtocol[keyof typeof ListProviderAdapters200ItemProtocol];
@@ -7410,6 +7417,7 @@ export const ListProviderAdapters200ItemReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type ListProviderAdapters200ItemThinkingLevelsItem = typeof ListProviderAdapters200ItemThinkingLevelsItem[keyof typeof ListProviderAdapters200ItemThinkingLevelsItem];
@@ -7564,6 +7572,8 @@ export const ListProviders200ItemAdapterId = {
   deepseek: 'deepseek',
   minimax: 'minimax',
   'minimax-anthropic': 'minimax-anthropic',
+  qianwen: 'qianwen',
+  'qianwen-anthropic': 'qianwen-anthropic',
 } as const;
 
 export type ListProviders200ItemProtocol = typeof ListProviders200ItemProtocol[keyof typeof ListProviders200ItemProtocol];
@@ -7603,6 +7613,8 @@ export const CreateProviderBodyAdapterId = {
   deepseek: 'deepseek',
   minimax: 'minimax',
   'minimax-anthropic': 'minimax-anthropic',
+  qianwen: 'qianwen',
+  'qianwen-anthropic': 'qianwen-anthropic',
 } as const;
 
 export type CreateProviderBodyProtocol = typeof CreateProviderBodyProtocol[keyof typeof CreateProviderBodyProtocol];
@@ -7648,6 +7660,8 @@ export const CreateProvider200AdapterId = {
   deepseek: 'deepseek',
   minimax: 'minimax',
   'minimax-anthropic': 'minimax-anthropic',
+  qianwen: 'qianwen',
+  'qianwen-anthropic': 'qianwen-anthropic',
 } as const;
 
 export type CreateProvider200Protocol = typeof CreateProvider200Protocol[keyof typeof CreateProvider200Protocol];
@@ -7687,6 +7701,8 @@ export const UpdateProviderBodyAdapterId = {
   deepseek: 'deepseek',
   minimax: 'minimax',
   'minimax-anthropic': 'minimax-anthropic',
+  qianwen: 'qianwen',
+  'qianwen-anthropic': 'qianwen-anthropic',
 } as const;
 
 export type UpdateProviderBodyProtocol = typeof UpdateProviderBodyProtocol[keyof typeof UpdateProviderBodyProtocol];
@@ -7729,6 +7745,8 @@ export const UpdateProvider200AdapterId = {
   deepseek: 'deepseek',
   minimax: 'minimax',
   'minimax-anthropic': 'minimax-anthropic',
+  qianwen: 'qianwen',
+  'qianwen-anthropic': 'qianwen-anthropic',
 } as const;
 
 export type UpdateProvider200Protocol = typeof UpdateProvider200Protocol[keyof typeof UpdateProvider200Protocol];
@@ -7767,6 +7785,16 @@ export type DeleteProvider200 = typeof DeleteProvider200[keyof typeof DeleteProv
 export const DeleteProvider200 = {
 } as const;
 
+export type RevealProviderCredential200 = {
+  credential: string;
+};
+
+export type ListProviderUpstreamModels200Item = {
+  name: string;
+  /** @nullable */
+  ownedBy: string | null;
+};
+
 export type ListModels200ItemThinkingLevelsItem = typeof ListModels200ItemThinkingLevelsItem[keyof typeof ListModels200ItemThinkingLevelsItem];
 
 
@@ -7787,6 +7815,7 @@ export const ListModels200ItemReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type ListModels200ItemInputModalitiesItem = typeof ListModels200ItemInputModalitiesItem[keyof typeof ListModels200ItemInputModalitiesItem];
@@ -7849,6 +7878,7 @@ export const CreateModelBodyReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type CreateModelBodyInputModalitiesItem = typeof CreateModelBodyInputModalitiesItem[keyof typeof CreateModelBodyInputModalitiesItem];
@@ -7920,6 +7950,7 @@ export const CreateModel200ReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type CreateModel200InputModalitiesItem = typeof CreateModel200InputModalitiesItem[keyof typeof CreateModel200InputModalitiesItem];
@@ -7982,6 +8013,7 @@ export const UpdateModelBodyReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type UpdateModelBodyInputModalitiesItem = typeof UpdateModelBodyInputModalitiesItem[keyof typeof UpdateModelBodyInputModalitiesItem];
@@ -8053,6 +8085,7 @@ export const UpdateModel200ReasoningFormat = {
   anthropic: 'anthropic',
   deepseek: 'deepseek',
   minimax: 'minimax',
+  qwen: 'qwen',
 } as const;
 
 export type UpdateModel200InputModalitiesItem = typeof UpdateModel200InputModalitiesItem[keyof typeof UpdateModel200InputModalitiesItem];

@@ -13,7 +13,7 @@ import {
   type ThinkingLevel,
 } from "@/api/client";
 import { Button } from "@/components/ui/button";
-import { Dialog } from "@/components/ui/dialog";
+import { Dialog, dialogFooterClass } from "@/components/ui/dialog";
 import { FieldLabel, Input, fieldInputClass } from "@/components/ui/form";
 import { toModelInput } from "@/features/models/model-input";
 
@@ -32,9 +32,17 @@ const defaults: ModelFormValues = {
   priceCacheRead: "0",
 };
 
+/** 从上游列表带入的预填草稿；仅对新注册生效，编辑时忽略。 */
+export interface ModelDraft {
+  providerId: string;
+  upstreamName: string;
+  publicName: string;
+}
+
 export function ModelForm({
   open,
   model,
+  draft,
   providers,
   adapters,
   pending,
@@ -43,6 +51,7 @@ export function ModelForm({
 }: {
   open: boolean;
   model: Model | null;
+  draft?: ModelDraft | null;
   providers: Provider[];
   adapters: ProviderAdapter[];
   pending: boolean;
@@ -52,7 +61,11 @@ export function ModelForm({
   const [formError, setFormError] = useState<string | null>(null);
   const values = model
     ? toModelInput(model)
-    : { ...defaults, providerId: providers.find((item) => item.enabled)?.id ?? providers[0]?.id ?? "" };
+    : {
+        ...defaults,
+        ...draft,
+        providerId: draft?.providerId ?? providers.find((item) => item.enabled)?.id ?? providers[0]?.id ?? "",
+      };
   const {
     register,
     handleSubmit: handleRHFSubmit,
@@ -102,14 +115,14 @@ export function ModelForm({
       size="lg"
       onClose={close}
     >
-      <form onSubmit={submit} className="space-y-4">
+      <form onSubmit={submit} className="space-y-3.5">
         {formError && (
-          <div className="rounded-xl bg-danger/10 p-3 text-sm text-danger ring-1 ring-danger/30" role="alert">
+          <div className="rounded-md bg-danger-soft p-2.5 text-xs text-danger ring-1 ring-danger/25" role="alert">
             {formError}
           </div>
         )}
         <section>
-          <h3 className="text-sm font-semibold text-foreground">映射与容量</h3>
+          <h3 className="text-xs font-bold text-foreground">映射与容量</h3>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <FieldLabel label="公开模型名" error={errors.publicName?.message}>
               <Input {...register("publicName")} placeholder="nova-fast" autoFocus className={fieldInputClass} />
@@ -135,7 +148,7 @@ export function ModelForm({
                       );
                     }}
                   >
-                    <Select.Trigger className={fieldInputClass}>
+                    <Select.Trigger className={`${fieldInputClass} overflow-hidden whitespace-nowrap`}>
                       <Select.Value>
                         {field.value ? (providers.find((p) => p.id === field.value)?.name ?? "") : "请选择"}
                       </Select.Value>
@@ -179,7 +192,7 @@ export function ModelForm({
             </FieldLabel>
           </div>
         </section>
-        <section className="grid gap-3 rounded-xl bg-surface-secondary p-3 ring-1 ring-border lg:grid-cols-3">
+        <section className="grid gap-3 rounded-md bg-surface-secondary p-2.5 ring-1 ring-border lg:grid-cols-3">
           <ChoiceGroup title="Thinking 等级" error={errors.thinkingLevels?.message}>
             {thinkingLevels.length === 0 && (
               <p className="text-xs text-muted-foreground">
@@ -200,7 +213,7 @@ export function ModelForm({
             ))}
           </ChoiceGroup>
           <div className="space-y-3">
-            <p className="text-sm font-semibold text-foreground">执行能力</p>
+            <p className="text-xs font-bold text-foreground">执行能力</p>
             <Check label="并行工具调用">
               <input {...register("parallelToolCalls")} type="checkbox" />
             </Check>
@@ -212,8 +225,8 @@ export function ModelForm({
           </div>
         </section>
         <section>
-          <h3 className="text-sm font-semibold text-foreground">每百万 Token 价格</h3>
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">
+          <h3 className="text-xs font-bold text-foreground">每百万 Token 价格</h3>
+          <p className="mt-1 text-[11px] leading-5 text-muted-foreground">
             统一结算币种。没有独立缓存折扣时，缓存读取价应与输入价一致。
           </p>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -228,13 +241,14 @@ export function ModelForm({
             </FieldLabel>
           </div>
         </section>
-        <div className="flex justify-end gap-2 border-t border-border pt-3">
-          <Button type="button" onPress={close} isDisabled={pending}>
+        <div className={dialogFooterClass}>
+          <Button type="button" size="sm" onPress={close} isDisabled={pending}>
             取消
           </Button>
           <Button
             type="submit"
             variant="primary"
+            size="sm"
             isDisabled={pending || providers.length === 0 || adapters.length === 0}
           >
             {pending && <LoaderCircle className="size-4 animate-spin" aria-hidden="true" />}
@@ -257,7 +271,7 @@ function ChoiceGroup({
 }) {
   return (
     <div>
-      <p className="text-sm font-semibold text-foreground">{title}</p>
+      <p className="text-xs font-bold text-foreground">{title}</p>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">{children}</div>
       {error && (
         <p className="mt-2 text-xs font-medium text-danger" role="alert">
@@ -270,7 +284,7 @@ function ChoiceGroup({
 
 function Check({ label, children }: { label: string; children: React.ReactElement<{ className?: string }> }) {
   return (
-    <label className="flex items-center gap-2 text-sm text-muted-foreground">
+    <label className="flex items-center gap-2 text-xs text-ink-soft">
       {children}
       <span>{label}</span>
     </label>

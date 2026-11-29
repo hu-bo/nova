@@ -60,6 +60,7 @@ vi.mock("@heroui/react", async () => {
 });
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: ({ open, children }: { open: boolean; children: ReactNode }) => (open ? children : null),
+  dialogFooterClass: "",
 }));
 vi.mock("@/components/ui/button", () => ({
   Button: ({
@@ -89,10 +90,15 @@ vi.mock("@/components/ui/form", () => ({
   Input: (props: ComponentProps<"input">) => <input {...props} />,
   fieldInputClass: "",
 }));
-vi.mock("@/components/ui/feedback", () => ({ ErrorState: () => <div role="alert">目录加载失败</div> }));
+vi.mock("@/components/ui/feedback", () => ({
+  ErrorState: () => <div role="alert">目录加载失败</div>,
+  LoadingState: () => <div>正在加载</div>,
+  EmptyState: ({ title }: { title: string }) => <div>{title}</div>,
+}));
 vi.mock("../src/api/api-notify.js", () => ({ notifyApiFailure: vi.fn() }));
 
 import { ModelForm } from "../src/features/models/components/model-form.js";
+import { UpstreamModelsDialog } from "../src/features/models/components/upstream-models-dialog.js";
 import { ProviderForm } from "../src/features/providers/components/provider-form.js";
 
 const adapters: ProviderAdapter[] = [
@@ -111,6 +117,14 @@ const adapters: ProviderAdapter[] = [
     reasoningFormat: "anthropic",
     defaultBaseURL: "https://api.anthropic.com/v1",
     thinkingLevels: ["off", "low", "high"],
+  },
+  {
+    id: "qianwen",
+    label: "Qianwen (OpenAI)",
+    protocol: "openai",
+    reasoningFormat: "qwen",
+    defaultBaseURL: "https://maas.qianwenaiapi.com/compatible-mode/v1",
+    thinkingLevels: ["off", "low", "medium", "high", "max"],
   },
 ];
 const provider: Provider = {
@@ -131,6 +145,13 @@ const legacyProvider: Provider = {
   id: "00000000-0000-4000-8000-000000000002",
   adapterId: null,
   name: "Legacy gateway",
+};
+const qianwenProvider: Provider = {
+  ...provider,
+  id: "00000000-0000-4000-8000-000000000004",
+  adapterId: "qianwen",
+  name: "千问平台",
+  baseUrl: "https://maas.qianwenaiapi.com/compatible-mode/v1",
 };
 const model: Model = {
   id: "00000000-0000-4000-8000-000000000003",
@@ -302,5 +323,116 @@ describe("provider catalog defaults", () => {
     expect(container.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe(adapters[0]!.defaultBaseURL);
     await select("供应商", "anthropic");
     expect(container.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe(adapters[1]!.defaultBaseURL);
+  });
+});
+
+describe("provider credential copy", () => {
+  async function pressCopyButton() {
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label="复制当前密钥"]')!.click();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+
+  it("reveals the stored secret on demand and writes the plaintext to the clipboard", async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    client.setQueryData(["model-config", "provider-adapters"], adapters);
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async () => {
+      return new Response(JSON.stringify({ code: 200, message: "ok", data: { credential: "sk-live-secret" } }));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    await mount(<ProviderForm open provider={provider} pending={false} onClose={() => {}} onSubmit={async () => {}} />);
+
+    await pressCopyButton();
+
+    expect(String(fetchMock.mock.calls[0]![0])).toContain(`/providers/${provider.id}/credential`);
+    expect(writeText).toHaveBeenCalledWith("sk-live-secret");
+    // 复制成功后按钮回显"已复制"，而不是把掩码当作值。
+    expect(container.querySelector('button[aria-label="复制当前密钥"]')?.textContent).toContain("已复制");
+  });
+
+  it("does not touch the clipboard when the reveal request fails", async () => {
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    client.setQueryData(["model-config", "provider-adapters"], adapters);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ code: 404, message: "Provider credential not found" }), { status: 404 })),
+    );
+    await mount(<ProviderForm open provider={provider} pending={false} onClose={() => {}} onSubmit={async () => {}} />);
+
+    await pressCopyButton();
+
+    expect(writeText).not.toHaveBeenCalled();
+    expect(container.querySelector('button[aria-label="复制当前密钥"]')?.textContent).toContain("复制密钥");
+  });
+});
+
+describe("qianwen upstream import", () => {
+  it("prefills the registration form from an upstream draft with adapter thinking levels", async () => {
+    const save = vi.fn<(input: CreateModel) => Promise<void>>(async () => {});
+    await mount(
+      <ModelForm
+        open
+        model={null}
+        draft={{ providerId: qianwenProvider.id, upstreamName: "qwen3.8-max", publicName: "qwen3.8-max" }}
+        providers={[qianwenProvider]}
+        adapters={adapters}
+        pending={false}
+        onClose={() => {}}
+        onSubmit={save}
+      />,
+    );
+    expect(container.querySelector<HTMLInputElement>('input[name="publicName"]')!.value).toBe("qwen3.8-max");
+    expect(container.querySelector<HTMLInputElement>('input[name="upstreamName"]')!.value).toBe("qwen3.8-max");
+    // qianwen adapter 暴露全部等级，供逐模型收窄。
+    expect(container.querySelector('input[value="max"]')).not.toBeNull();
+    await submit();
+    expect(save).toHaveBeenCalledOnce();
+    expect(save.mock.calls[0]![0]).toMatchObject({ providerId: qianwenProvider.id, upstreamName: "qwen3.8-max" });
+    expect(save.mock.calls[0]![0]).not.toHaveProperty("reasoningFormat");
+  });
+
+  it("lists upstream models, marks registered ones and hands the pick over as a draft", async () => {
+    const onPick = vi.fn<(draft: { providerId: string; upstreamName: string; publicName: string }) => void>();
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async () =>
+      new Response(
+        JSON.stringify({
+          code: 200,
+          data: [
+            { name: "qwen3.8-max", ownedBy: "qianwen" },
+            { name: "qwen-plus", ownedBy: null },
+          ],
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await mount(
+      <UpstreamModelsDialog
+        open
+        providers={[qianwenProvider, legacyProvider]}
+        models={[{ ...model, providerId: qianwenProvider.id, upstreamName: "qwen-plus" }]}
+        onClose={() => {}}
+        onPick={onPick}
+      />,
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(String(fetchMock.mock.calls[0]![0])).toContain(`/providers/${qianwenProvider.id}/upstream-models`);
+    expect(container.textContent).toContain("已注册");
+    const pickButtons = [...container.querySelectorAll("button")].filter((button) => button.textContent === "选择");
+    expect(pickButtons).toHaveLength(1);
+    await act(async () => {
+      pickButtons[0]!.click();
+    });
+    expect(onPick).toHaveBeenCalledWith({
+      providerId: qianwenProvider.id,
+      upstreamName: "qwen3.8-max",
+      publicName: "qwen3.8-max",
+    });
   });
 });

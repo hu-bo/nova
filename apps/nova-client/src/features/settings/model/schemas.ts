@@ -23,7 +23,7 @@ export const modelProfileSchema = z
     credential: z.string(),
     contextWindow: z.number().int().positive('必须大于 0'),
     maxOutput: z.number().int().positive('必须大于 0'),
-    reasoningFormat: z.enum(['none', 'openai', 'anthropic', 'deepseek', 'minimax']),
+    reasoningFormat: z.enum(['none', 'openai', 'anthropic', 'deepseek', 'minimax', 'qwen']),
     thinkingLevels: z.array(z.enum(['off', 'low', 'medium', 'high', 'max'])),
     parallelToolCalls: z.boolean(),
     supportsImages: z.boolean(),
@@ -62,6 +62,7 @@ export const REASONING_FORMATS: readonly ModelReasoningFormat[] = [
   'anthropic',
   'deepseek',
   'minimax',
+  'qwen',
 ] as const;
 
 export const PROVIDERS: readonly ModelProfileForm['provider'][] = ['openai', 'anthropic'] as const;
