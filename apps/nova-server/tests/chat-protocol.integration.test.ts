@@ -252,6 +252,8 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
       conversationTransaction(({ repository }) => repository.removePendingInput(...args)),
     steerPendingInput: (...args: Parameters<typeof rawConversations.steerPendingInput>) =>
       conversationTransaction(({ repository }) => repository.steerPendingInput(...args)),
+    updateExecutionMode: (...args: Parameters<typeof rawConversations.updateExecutionMode>) =>
+      conversationTransaction(({ repository }) => repository.updateExecutionMode(...args)),
     updateGoal: (...args: Parameters<typeof rawConversations.updateGoal>) =>
       conversationTransaction(({ repository }) => repository.updateGoal(...args)),
     maintain: (...args: Parameters<typeof rawConversations.maintain>) =>
@@ -1121,6 +1123,71 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
       assert.equal((await repository.cancel(claim.id, owner)).state, "succeeded");
     },
   );
+  await t.test("switching a waiting run to Auto preserves tool calls from unapplied session commits", async () => {
+    const conversation = await newConversation();
+    const runId = newProductId("run");
+    const callId = randomUUID();
+    const checkpoint: Checkpoint = {
+      backendId: "nova",
+      epoch: 1,
+      configuration: configurationSchema.parse({ mode: "build" }),
+      nativeState: { messages: [], runs: [] },
+      executions: [],
+      interactions: [
+        {
+          id: "approval",
+          revision: 1,
+          state: "pending",
+          kind: "approval",
+          callId,
+          toolName: "write",
+          args: {},
+          risk: "write",
+          allowedScopes: ["once"],
+        },
+      ],
+      continuation: { continuationId: "approval" },
+      approvals: [],
+      reservedInputs: [],
+    };
+    const { nativeState: _nativeState, executions: _executions, ...checkpointMetadata } = checkpoint;
+    const assistantMessage: AgentMessage = {
+      id: randomUUID(),
+      role: "assistant",
+      parts: [{ type: "tool-call", callId, name: "write", input: {} }],
+    };
+    await db.insert(runs).values({
+      id: runId,
+      conversationId: conversation.id,
+      state: "waiting",
+      revision: 2,
+      checkpointRevision: 1,
+      checkpoint,
+      checkpointMetadata,
+    });
+    await db.insert(sessionCommits).values({
+      runId,
+      revision: 2,
+      batch: { messages: [assistantMessage] },
+    });
+    await db
+      .update(conversations)
+      .set({ activeRunId: runId })
+      .where(eq(conversations.id, conversation.id));
+
+    await conversationRepository.updateExecutionMode(conversation.id, owner, "auto");
+
+    const [updated] = await db.select().from(runs).where(eq(runs.id, runId));
+    assert.equal(updated?.state, "waiting");
+    assert.equal(updated?.checkpointRevision, updated?.revision);
+    assert.equal(updated?.checkpoint?.configuration.mode, "auto");
+    assert.equal(updated?.checkpointMetadata?.configuration.mode, "auto");
+    assert.equal(updated?.checkpoint?.interactions[0]?.state, "resolved");
+    assert.deepEqual(updated?.checkpoint?.nativeState, {
+      messages: [assistantMessage],
+      runs: [],
+    });
+  });
   await t.test("cancelling approval settles tool state durably and permits the next conversation turn", async () => {
     const conversation = await newConversation();
     const prepared = (await repository.prepare(conversation.id, "waiting-worker"))!;
