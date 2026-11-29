@@ -4,6 +4,7 @@ import type {
   AcceptedAgentCatalog,
   LocalCatalogEntry,
   LocalCatalogView,
+  AcceptedCatalogEntry,
   SkillCatalogDiagnostic,
   SkillCatalogStatus,
   SkillDirectoryPort,
@@ -12,9 +13,8 @@ import { DomainError } from "../../shared/domain-error.js";
 
 /**
  * Runner 本地目录服务端视图（docs/design/nova-skills.md §4.3、P0-E1/E4）。
- * 目录版本与诊断存于认证连接态（§8.1：不进独立管理表）；技能条目的来源索引与
- * 不可变快照版本经 CatalogAcceptor 交给 skills 模块登记——两个 Runner 上的
- * 同名技能因此不是同一资源（§4.3 身份与覆盖）。
+ * 目录版本与诊断存于认证连接态；技能条目的来源索引与不可变快照版本经 CatalogAcceptor
+ * 交给 skills 模块登记。Runner 只用于本次扫描定位，技能身份按用户与逻辑工作区稳定。
  */
 
 export type CatalogAcceptInput = {
@@ -23,7 +23,7 @@ export type CatalogAcceptInput = {
   entries: readonly LocalCatalogEntry[];
   readSnapshot: (entry: LocalCatalogEntry) => Promise<string>;
 };
-export type CatalogAcceptResult = { skills: Map<string, unknown>; agents: AcceptedAgentCatalog[] };
+export type CatalogAcceptResult = { skills: Map<string, AcceptedCatalogEntry>; agents: AcceptedAgentCatalog[] };
 export type CatalogAcceptor = (input: CatalogAcceptInput) => Promise<CatalogAcceptResult>;
 
 type StoredView = {
@@ -34,6 +34,7 @@ type StoredView = {
   stale: boolean;
   published: boolean;
   entries: readonly LocalCatalogEntry[];
+  acceptedSkillVersionIds: readonly string[];
   agents: AcceptedAgentCatalog[];
   diagnostics: SkillCatalogDiagnostic[];
   acceptChain: Promise<unknown>;
@@ -65,6 +66,7 @@ export class RunnerLocalResources {
       stale: false,
       published: false,
       entries: [],
+      acceptedSkillVersionIds: [],
       agents: [],
       diagnostics: [],
       acceptChain: Promise.resolve(),
@@ -78,32 +80,64 @@ export class RunnerLocalResources {
   private async publish(runnerRowId: string, view: StoredView, catalog: ResourceCatalogPublished): Promise<void> {
     if (this.views.get(runnerRowId) !== view) return; // 已被新 session 替换
     view.revision = Number(catalog.catalogRevision);
-    view.complete = catalog.complete;
-    view.published = true;
-    view.stale = false;
-    view.entries = catalog.entries;
     view.diagnostics = catalog.diagnostics.map((diagnostic) => ({
       code: diagnostic.code,
       message: diagnostic.message,
       ...(diagnostic.name ? { name: diagnostic.name } : {}),
       ...(diagnostic.path ? { path: diagnostic.path } : {}),
     })) as SkillCatalogDiagnostic[];
-    // 快照接受串行执行；单条失败保留在条目级诊断，不影响连接与其它 RPC。
+
+    if (!catalog.complete) {
+      const hadCompleteSnapshot = view.published && view.complete;
+      view.published = true;
+      view.complete = false;
+      view.stale = hadCompleteSnapshot;
+      this.settleRefresh(runnerRowId, catalog.refreshId, view);
+      return;
+    }
+
+    const entries = catalog.entries;
+    const revision = view.revision;
+    const hadCompleteSnapshot = view.published && view.complete;
+    if (!hadCompleteSnapshot) view.published = false;
+    view.stale = hadCompleteSnapshot;
+    // 等不可变正文全部接受后再替换可选目录；期间新消息只能看到上一个完整快照。
     const readSnapshot = (entry: LocalCatalogEntry) => this.readEntrySnapshot({ ownerUserId: view.ownerUserId, runnerRowId, entry });
-    view.acceptChain = view.acceptChain
+    const acceptance = view.acceptChain
       .catch(() => undefined)
       .then(async () => {
-        const result = await this.acceptor({ ownerUserId: view.ownerUserId, runnerRowId, entries: view.entries, readSnapshot });
-        if (this.views.get(runnerRowId) === view) view.agents = result.agents;
-      })
-      .catch(() => undefined);
-    if (catalog.refreshId) {
-      const pending = this.pendingRefreshes.get(catalog.refreshId);
-      if (pending) {
-        clearTimeout(pending.timer);
-        this.pendingRefreshes.delete(catalog.refreshId);
-        pending.settle(this.snapshot(view));
+        const result = await this.acceptor({ ownerUserId: view.ownerUserId, runnerRowId, entries, readSnapshot });
+        if (this.views.get(runnerRowId) === view && view.revision === revision) {
+          view.entries = entries;
+          view.acceptedSkillVersionIds = [...result.skills.values()].flatMap((skill) =>
+            skill.status === "ready" ? [skill.versionId] : [],
+          );
+          view.agents = result.agents;
+          view.complete = true;
+          view.stale = false;
+          view.published = true;
+        }
+      });
+    view.acceptChain = acceptance.catch((error: unknown) => {
+      if (this.views.get(runnerRowId) === view && view.revision === revision) {
+        view.complete = false;
+        view.stale = true;
+        view.published = true;
       }
+      this.warn("local resource snapshot acceptance failed", error);
+    });
+    await view.acceptChain;
+    this.settleRefresh(runnerRowId, catalog.refreshId, view);
+  }
+
+  private settleRefresh(runnerRowId: string, refreshId: string | undefined, view: StoredView): void {
+    if (!refreshId) return;
+    const pending = this.pendingRefreshes.get(refreshId);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    this.pendingRefreshes.delete(refreshId);
+    if (this.views.get(runnerRowId) === view) {
+      pending.settle(this.snapshot(view));
     }
   }
 
@@ -122,6 +156,7 @@ export class RunnerLocalResources {
       complete: view.complete,
       diagnostics: view.diagnostics,
       entries: view.entries,
+      acceptedSkillVersionIds: view.acceptedSkillVersionIds,
       agents: view.agents,
       writable: view.session.connected && view.session.supportsLocalResourceWrites(),
     };

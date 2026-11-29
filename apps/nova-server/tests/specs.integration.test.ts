@@ -1,17 +1,21 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { newProductId } from "../database/schema/product-id.js";
 import { readFile, readdir } from "node:fs/promises";
 import { Pool } from "pg";
-import { eq } from "drizzle-orm";
+import { applySessionCommit, type AgentMessage, type ExecutionRecord, type SessionCommit, type ToolCallResult } from "@nnova/harness";
 import { parseAcceptanceCriteria } from "@nova/agent-ui-contracts/spec";
 import test from "node:test";
-import { createDatabase, conversations, pendingInputs, projects, runs, specTaskAttempts } from "../database/index.js";
+import { createDatabase } from "../database/index.js";
+import { createConversationRepository } from "../src/modules/conversations/conversation.repository.js";
+import { createIdentityRepository } from "../src/modules/identity/identity.repository.js";
+import { createProjectRepository } from "../src/modules/projects/project.repository.js";
 import { SpecService } from "../src/modules/specs/spec.service.js";
 import { createRunService } from "../src/modules/runs/run.service.js";
+import { nativeSnapshot } from "../src/modules/runs/runtime-adapter.js";
 import { buildSystemInstructions } from "../src/modules/runs/nova-runtime.js";
 import { specSkill } from "@nova/tools/harness";
 import { DomainError } from "../src/shared/domain-error.js";
+import { createScope } from "../src/shared/scope.js";
 import { passingEvidenceForCheck, validateDesign, validateTaskPlan } from "../src/modules/specs/spec.validation.js";
 import type { SpecEvidence } from "../database/schema/spec-revision.table.js";
 
@@ -100,10 +104,68 @@ test("spec workflow is revision-safe, idempotent, permission-scoped, and evidenc
   for (const file of migrations)
     await pool.query((await readFile(new URL(file, directory), "utf8")).replaceAll('"public".', ""));
 
-  const ownerId = "1";
-  const projectId = randomUUID();
-  await db.insert(projects).values({ id: projectId, ownerUserId: ownerId, name: "SDD integration" });
+  const identities = createIdentityRepository(db);
+  const ownerId = await identities.resolveDevUser("sdd-owner");
+  const otherOwnerId = await identities.resolveDevUser("sdd-other");
+  const { id: projectId } = await createProjectRepository(db).create({ ownerUserId: ownerId, name: "SDD integration" });
   const service = new SpecService(db);
+  const runService = createRunService(db);
+  const conversations = createConversationRepository(db);
+  const withConversation = createScope(db).serviceTransaction({ repository: conversations });
+  const workerId = "sdd-test-worker";
+  type ToolResultFixture = Pick<ExecutionRecord, "name" | "input"> & {
+    effects: NonNullable<ExecutionRecord["effects"]>;
+    executionId?: string;
+    result: Omit<ToolCallResult, "name" | "callId" | "executionId">;
+  };
+  type DraftStage = "requirements" | "design" | "tasks";
+  const draftTool = (revision: number, stage: DraftStage, content: string): ToolResultFixture => ({
+    name: "spec_update",
+    effects: "read",
+    input: { expectedRevision: revision, stage, content },
+    result: { status: "succeeded", outcome: "known", value: { baseRevision: revision, stage, content } },
+  });
+  const startRun = async (
+    conversationId: string,
+    inputId: string,
+    { answer, tools = [] }: { answer?: string; tools?: ToolResultFixture[] } = {},
+  ) => {
+    const prepared = await runService.prepare(conversationId, workerId);
+    assert.ok(prepared && prepared.command.kind === "start");
+    const { run, command, specRevision } = prepared;
+    const { checkpoint } = run;
+    assert.ok(checkpoint);
+    assert.equal(checkpoint.reservedInputs[0]?.id, inputId);
+    const claim = { id: run.id, conversationId, workerId, fence: run.fence };
+    // Replace the model and tool results. Run ownership and input consumption use the worker's persistence path.
+    let session = nativeSnapshot(checkpoint, run.revision);
+    const commit = async (batch: SessionCommit) => {
+      const next = applySessionCommit(session, batch);
+      await runService.commitSession(claim, session.revision, next, batch);
+      session = next;
+    };
+    const messages: AgentMessage[] = [{
+      id: command.messageId,
+      role: "user",
+      parts: command.input.blocks.map((block) => {
+        assert.ok(block.type === "text");
+        return { type: "text", text: block.text };
+      }),
+    }];
+    if (answer) messages.push({ id: randomUUID(), role: "assistant", parts: [{ type: "text", text: answer }] });
+    await commit({ messages });
+    for (const { executionId = randomUUID(), name, input, effects, result } of tools) {
+      const callId = randomUUID();
+      await commit({ execution: {
+        executionId, callId, runId: run.id, name, input, effects,
+        stepId: randomUUID(), idempotencyKey: randomUUID(), dispatch: "dispatched",
+        result: { ...result, name, callId, executionId },
+      } });
+    }
+    return { claim, specRevision, specExecution: checkpoint.specExecution };
+  };
+  const removeQueuedInput = (conversationId: string, inputId: string) =>
+    withConversation(({ repository }) => repository.removePendingInput({ conversationId, inputId, ownerUserId: ownerId }));
   const firstQuery = "请为项目增加会话导出功能";
   const startInput = { title: firstQuery, brief: firstQuery, startGeneration: true };
   const [started, replayed] = await Promise.all([
@@ -111,70 +173,42 @@ test("spec workflow is revision-safe, idempotent, permission-scoped, and evidenc
     service.create(projectId, ownerId, startInput, "first-query"),
   ]);
   assert.equal(started.id, replayed.id);
-  const initialQueue = await db.select().from(pendingInputs).where(eq(pendingInputs.conversationId, started.conversationId));
-  assert.equal(initialQueue.length, 1, "Spec creation and first generation must enqueue atomically and idempotently");
-  assert.equal(initialQueue[0]?.payload.blocks[0]?.type, "text");
-  assert.deepEqual(initialQueue[0]?.payload.blocks, [{ id: "text", type: "text", text: firstQuery }]);
-  assert.equal(initialQueue[0]?.payload.configuration?.mode, "plan");
-  assert.equal(initialQueue[0]?.mode, "next_run");
-  assert.ok(initialQueue[0] && !("mode" in initialQueue[0].payload));
-  const initialConversation = (await db.select().from(conversations).where(eq(conversations.id, started.conversationId)))[0]!;
-  assert.equal(initialConversation.metadata.specId, started.id);
+  const initialSnapshot = await withConversation(
+    ({ repository }) => repository.snapshot(started.conversationId, ownerId),
+    { isolationLevel: "repeatable read", accessMode: "read only" },
+  );
+  assert.equal(initialSnapshot.pendingInputs.length, 1, "Spec creation and first generation must enqueue atomically and idempotently");
+  const [initialInput] = initialSnapshot.pendingInputs;
+  assert.ok(initialInput);
+  assert.deepEqual(initialInput.input.blocks, [{ id: "text", type: "text", text: firstQuery }]);
+  assert.equal(initialInput.input.configuration?.mode, "plan");
+  assert.equal(initialInput.input.mode, "next_run");
+  assert.equal(initialSnapshot.conversation.specId, started.id);
   const created = await service.create(projectId, ownerId, { title: "导出", brief: "导出规格内容" }, "create-once");
   assert.deepEqual(await service.create(projectId, ownerId, { title: "导出", brief: "导出规格内容" }, "create-once"), created);
   await assert.rejects(service.get(randomUUID(), created.id, ownerId), (error) => error instanceof DomainError && error.code === "NOT_FOUND");
-  await assert.rejects(service.get(projectId, created.id, "2"), (error) => error instanceof DomainError && error.code === "NOT_FOUND");
+  await assert.rejects(service.get(projectId, created.id, otherOwnerId), (error) => error instanceof DomainError && error.code === "NOT_FOUND");
 
   const generation = await service.generate(projectId, created.id, ownerId, 1, "requirements", undefined, undefined, "late-generation");
   const savedInitial = await service.save(projectId, created.id, ownerId, 1, "requirements", requirements("手动保存的当前内容。"));
   const duplicateGeneration = await service.generate(projectId, created.id, ownerId, 1, "requirements", undefined, undefined, "late-generation");
   assert.equal(duplicateGeneration.pendingInputId, generation.pendingInputId);
 
-  const conversation = (await db.select().from(conversations).where(eq(conversations.id, created.conversationId)))[0]!;
-  const runId = newProductId("run");
-  const workerId = "sdd-test-worker";
-  const runService = createRunService(db);
-  const firstGeneration = await runService.prepare(started.conversationId, workerId);
-  assert.ok(firstGeneration?.run.projection);
-  await db.update(runs).set({ projection: {
-    ...firstGeneration.run.projection,
-    messages: [{
-      id: randomUUID(), runId: firstGeneration.run.id, sequence: "1", role: "assistant", state: "completed",
-      blocks: [{ id: "text", type: "text", text: "导出时需要包含附件吗？" }], createdAt: new Date().toISOString(),
-    }],
-  } }).where(eq(runs.id, firstGeneration.run.id));
-  await runService.finish({ id: firstGeneration.run.id, conversationId: started.conversationId, workerId, fence: firstGeneration.run.fence }, "succeeded");
+  const firstGeneration = await startRun(started.conversationId, initialInput.id, { answer: "导出时需要包含附件吗？" });
+  await runService.finish(firstGeneration.claim, "succeeded");
   assert.equal((await service.get(projectId, started.id, ownerId)).revision, 1, "a clarification must not replace the requirements draft");
 
   const lateText = requirements("不应覆盖手动保存版本的迟到生成内容。");
-  const projection = {
-    conversation: { id: conversation.id, title: conversation.title, mode: conversation.mode, projectId, epoch: conversation.contextEpoch, configuration: { backendId: "nova", modelId: null, mode: "plan" } },
-    cursor: conversation.lastEventSequence.toString(),
-    messages: [{ id: randomUUID(), runId, sequence: "1", role: "assistant", state: "completed", blocks: [{ id: randomUUID(), type: "text", text: lateText }], createdAt: new Date().toISOString() }],
-    beforeSequence: null, run: null, operations: [], interactions: [], pendingInputs: [], capabilities: { tools: false, approval: false, question: false, steering: false, resume: false, compact: false, images: false, files: false },
-  };
-  const checkpoint = {
-    backendId: "nova", epoch: conversation.contextEpoch, configuration: { backendId: "nova", modelId: null, mode: "plan" }, nativeState: { messages: [], runs: [] },
-    executions: [], interactions: [], approvals: [], reservedInputs: [],
-    specExecution: { kind: "generation", specId: created.id, revision: 1, stage: "requirements" },
-  };
-  const lateOperationId = randomUUID();
-  const lateCallId = randomUUID();
-  const lateDraftCheckpoint = { ...checkpoint, executions: [{
-    executionId: lateOperationId, callId: lateCallId, runId, stepId: randomUUID(), idempotencyKey: randomUUID(),
-    name: "spec_update", effects: "read", dispatch: "dispatched",
-    input: { expectedRevision: 1, stage: "requirements", content: lateText },
-    result: { name: "spec_update", callId: lateCallId, executionId: lateOperationId, status: "succeeded", outcome: "known", value: { baseRevision: 1, stage: "requirements", content: lateText } },
-  }] };
-  await db.insert(runs).values({ id: runId, conversationId: conversation.id, state: "running", workerId, fence: 1, leaseUntil: new Date(Date.now() + 60_000), checkpoint: lateDraftCheckpoint as never, checkpointRevision: 1, revision: 1, projection: projection as never });
-  await db.update(pendingInputs).set({ status: "consumed", runId }).where(eq(pendingInputs.id, generation.pendingInputId));
-  await db.update(conversations).set({ activeRunId: runId }).where(eq(conversations.id, conversation.id));
-  await runService.finish({ id: runId, conversationId: conversation.id, workerId, fence: 1 }, "succeeded");
+  const lateGeneration = await startRun(created.conversationId, generation.pendingInputId, {
+    answer: lateText,
+    tools: [draftTool(1, "requirements", lateText)],
+  });
+  await runService.finish(lateGeneration.claim, "succeeded");
   const afterLateGeneration = await service.get(projectId, created.id, ownerId);
   assert.equal(afterLateGeneration.currentRevision, savedInitial.revision);
   assert.equal(afterLateGeneration.requirementsMd, requirements("手动保存的当前内容。"));
-  const [activeConversation] = await db.select().from(conversations).where(eq(conversations.id, conversation.id));
-  assert.equal(activeConversation?.activeRunId, null, "the old generation run must have released the conversation");
+  const conversation = await conversations.findById({ id: created.conversationId, ownerUserId: ownerId });
+  assert.equal(conversation?.activeRunId, null, "the old generation run must have released the conversation");
 
   const revision = afterLateGeneration.revision;
   const concurrent = await Promise.allSettled([
@@ -203,55 +237,36 @@ test("spec workflow is revision-safe, idempotent, permission-scoped, and evidenc
   assert.equal(first.attemptId, duplicate.attemptId);
   await assert.rejects(service.startAttempt(projectId, created.id, "T-01", ownerId, current.revision, undefined, "second-active"), (error) => error instanceof DomainError && error.code === "CONFLICT");
 
-  const uncertainRunId = newProductId("run");
-  const callId = randomUUID();
-  const uncertainCheckpoint = {
-    ...checkpoint,
-    executions: [{ executionId: randomUUID(), callId, name: "bash", input: { command: "make" }, dispatch: "dispatched", effects: "write", result: { status: "failed", outcome: "unknown" } }],
-    specExecution: { kind: "task", specId: created.id, revision: current.revision, taskKey: "T-01", attemptId: first.attemptId },
-  };
-  await db.insert(runs).values({ id: uncertainRunId, conversationId: conversation.id, state: "running", workerId, fence: 1, leaseUntil: new Date(Date.now() + 60_000), checkpoint: uncertainCheckpoint as never, checkpointRevision: 1, revision: 1 });
-  await db.update(pendingInputs).set({ status: "consumed", runId: uncertainRunId }).where(eq(pendingInputs.id, first.pendingInputId));
-  await db.update(conversations).set({ activeRunId: uncertainRunId }).where(eq(conversations.id, conversation.id));
-  await createRunService(db).finish({ id: uncertainRunId, conversationId: conversation.id, workerId, fence: 1 }, "timed_out", "RUN_DEADLINE");
+  const uncertain = await startRun(created.conversationId, first.pendingInputId, { tools: [{
+    name: "bash", input: { command: "make" }, effects: "write",
+    result: { status: "failed", outcome: "unknown" },
+  }] });
+  await runService.finish(uncertain.claim, "timed_out", "RUN_DEADLINE");
   const timedOutAttempts = await service.attempts(projectId, created.id, ownerId, current.revision, "T-01");
   assert.ok(timedOutAttempts.items.find((attempt) => attempt.id === first.attemptId)?.releasedAt);
   const retryAfterTimeout = await service.startAttempt(projectId, created.id, "T-01", ownerId, current.revision, undefined, "retry-after-timeout");
   assert.notEqual(retryAfterTimeout.attemptId, first.attemptId);
-  await db.update(pendingInputs).set({ status: "removed" }).where(eq(pendingInputs.id, retryAfterTimeout.pendingInputId));
-  await db.update(specTaskAttempts).set({ releasedAt: new Date() }).where(eq(specTaskAttempts.id, retryAfterTimeout.attemptId));
+  await removeQueuedInput(created.conversationId, retryAfterTimeout.pendingInputId);
   const attemptEvidence = async (taskKey: string, requestKey: string, note: string) => {
     const attempt = await service.startAttempt(projectId, created.id, taskKey, ownerId, current.revision, undefined, requestKey);
-    const input = (await db.select().from(pendingInputs).where(eq(pendingInputs.id, attempt.pendingInputId)))[0]!;
-    await db.update(pendingInputs).set({ status: "removed" }).where(eq(pendingInputs.id, input.id));
-    await db.update(specTaskAttempts).set({ releasedAt: new Date() }).where(eq(specTaskAttempts.id, attempt.attemptId));
+    await removeQueuedInput(created.conversationId, attempt.pendingInputId);
     await service.recordEvidence(projectId, created.id, ownerId, { expectedRevision: current.revision, evidenceId: randomUUID(), taskKey, checkKey: "C-01", source: { kind: "manual", attemptId: attempt.attemptId, passed: true, note } });
   };
-  const settleTaskAttempt = async (attempt: { attemptId: string; pendingInputId: string }, executions: Record<string, unknown>[]) => {
-    const runId = newProductId("run");
-    const checkpointForRun = {
-      ...checkpoint,
-      executions,
-      specExecution: { kind: "task", specId: created.id, revision: current.revision, taskKey: "T-01", attemptId: attempt.attemptId },
-    };
-    await db.insert(runs).values({ id: runId, conversationId: conversation.id, state: "running", workerId, fence: 1, leaseUntil: new Date(Date.now() + 60_000), checkpoint: checkpointForRun as never, checkpointRevision: 1, revision: 1, projection: { ...projection, messages: [] } as never });
-    await db.update(pendingInputs).set({ status: "consumed", runId }).where(eq(pendingInputs.id, attempt.pendingInputId));
-    await db.update(conversations).set({ activeRunId: runId }).where(eq(conversations.id, conversation.id));
-    await createRunService(db).finish({ id: runId, conversationId: conversation.id, workerId, fence: 1 }, "succeeded");
-  };
   const unmatchedAttempt = await service.startAttempt(projectId, created.id, "T-01", ownerId, current.revision, undefined, "task-one-unmatched-check");
-  await settleTaskAttempt(unmatchedAttempt, [
-    { executionId: randomUUID(), callId: randomUUID(), name: "bash", input: { command: "different", args: ["ok"] }, dispatch: "dispatched", effects: "read", result: { status: "succeeded", outcome: "known", value: { exitCode: 0 } } },
-    { executionId: randomUUID(), callId: randomUUID(), name: "bash", input: { command: "printf", args: ["ok"] }, dispatch: "dispatched", effects: "read", result: { status: "succeeded", outcome: "known", value: { exitCode: 1 } } },
-  ]);
+  const unmatchedRun = await startRun(created.conversationId, unmatchedAttempt.pendingInputId, { tools: [
+    { name: "bash", input: { command: "different", args: ["ok"] }, effects: "read", result: { status: "succeeded", outcome: "known", value: { exitCode: 0 } } },
+    { name: "bash", input: { command: "printf", args: ["ok"] }, effects: "read", result: { status: "succeeded", outcome: "known", value: { exitCode: 1 } } },
+  ] });
+  await runService.finish(unmatchedRun.claim, "succeeded");
   current = await service.get(projectId, created.id, ownerId);
   assert.equal(current.tasks.find((task) => task.key === "T-01")?.status, "needs_verification");
   assert.ok(!current.evidence.some((entry) => entry.source === "automatic" && entry.attemptId === unmatchedAttempt.attemptId));
   const automaticAttempt = await service.startAttempt(projectId, created.id, "T-01", ownerId, current.revision, undefined, "task-one-automatic-check");
   const automaticOperationId = randomUUID();
-  await settleTaskAttempt(automaticAttempt, [
-    { executionId: automaticOperationId, callId: randomUUID(), name: "bash", input: { command: "printf", args: ["ok"] }, dispatch: "dispatched", effects: "read", result: { status: "succeeded", outcome: "known", value: { exitCode: 0 } } },
-  ]);
+  const automaticRun = await startRun(created.conversationId, automaticAttempt.pendingInputId, { tools: [
+    { executionId: automaticOperationId, name: "bash", input: { command: "printf", args: ["ok"] }, effects: "read", result: { status: "succeeded", outcome: "known", value: { exitCode: 0 } } },
+  ] });
+  await runService.finish(automaticRun.claim, "succeeded");
   current = await service.get(projectId, created.id, ownerId);
   assert.ok(current.evidence.some((entry) => entry.source === "automatic" && entry.taskKey === "T-01" && entry.checkKey === "C-01" && entry.attemptId === automaticAttempt.attemptId && entry.toolOperationId === automaticOperationId));
   await attemptEvidence("T-02", "task-two", "已检查下载结果");
@@ -275,27 +290,22 @@ test("spec workflow is revision-safe, idempotent, permission-scoped, and evidenc
   assert.ok(taskFile?.content.includes("## T-01"));
   assert.ok(taskFile?.content.includes("[x] C-01"));
   const skillSpec = await service.create(projectId, ownerId, { title: "会话内修订", brief: "初始需求" }, "skill-spec");
-  let sequence = 0n;
-  const settleSkillDraft = async (content: string, stage: "requirements" | "design" | "tasks" = "requirements", advanceWhileRunning = false) => {
-    await db.insert(pendingInputs).values({
-      conversationId: skillSpec.conversationId, sequence: ++sequence, mode: "next_run", fingerprint: randomUUID(),
-      payload: { blocks: [{ id: "text", type: "text", text: "请修订草稿" }], mode: "next_run", configuration: { backendId: "nova", modelId: null, mode: "plan" } },
+  const settleSkillDraft = async (content: string, stage: DraftStage = "requirements", advanceWhileRunning = false) => {
+    const { revision } = await service.get(projectId, skillSpec.id, ownerId);
+    const input = await withConversation(({ repository }) => repository.enqueue({
+      conversationId: skillSpec.conversationId,
+      ownerUserId: ownerId,
+      mode: "next_run",
+      blocks: [{ id: "text", type: "text", text: "请修订草稿" }],
+    }));
+    const { claim, specRevision, specExecution } = await startRun(skillSpec.conversationId, input.id, {
+      tools: [draftTool(revision, stage, content)],
     });
-    const prepared = await runService.prepare(skillSpec.conversationId, workerId);
-    assert.ok(prepared?.run.checkpoint && prepared.specRevision);
-    const execution = prepared.run.checkpoint.specExecution;
-    assert.equal(execution?.kind, "discussion");
-    assert.equal(execution?.revision, prepared.specRevision.revision, "recovery context must reference the exact saved revision");
-    const operationId = randomUUID(), callId = randomUUID();
-    const checkpointWithDraft: NonNullable<typeof prepared.run.checkpoint> = { ...prepared.run.checkpoint, executions: [{
-      executionId: operationId, callId, runId: prepared.run.id, stepId: randomUUID(), idempotencyKey: randomUUID(),
-      name: "spec_update", effects: "read", dispatch: "dispatched",
-      input: { expectedRevision: prepared.specRevision.revision, stage, content },
-      result: { name: "spec_update", callId, executionId: operationId, status: "succeeded", outcome: "known", value: { baseRevision: prepared.specRevision.revision, stage, content } },
-    }] };
-    await db.update(runs).set({ checkpoint: checkpointWithDraft }).where(eq(runs.id, prepared.run.id));
-    if (advanceWhileRunning) await service.save(projectId, skillSpec.id, ownerId, prepared.specRevision.revision, "requirements", requirements("保留用户的新版本"));
-    await runService.finish({ id: prepared.run.id, conversationId: skillSpec.conversationId, workerId, fence: prepared.run.fence }, "succeeded");
+    assert.equal(specExecution?.kind, "discussion");
+    assert.equal(specExecution.revision, revision, "recovery context must reference the exact saved revision");
+    assert.equal(specRevision?.revision, revision);
+    if (advanceWhileRunning) await service.save(projectId, skillSpec.id, ownerId, revision, "requirements", requirements("保留用户的新版本"));
+    await runService.finish(claim, "succeeded");
     return service.get(projectId, skillSpec.id, ownerId);
   };
   const drafted = await settleSkillDraft(requirements("由持久化的规格工具结果更新。"));

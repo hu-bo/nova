@@ -1,5 +1,13 @@
 import { createHash } from "node:crypto";
-import { parse as parseYaml } from "yaml";
+import {
+  MAX_DESCRIPTION_LENGTH,
+  MAX_SKILL_NAME_LENGTH,
+  parseSkillDocument,
+  SKILL_FRONTMATTER_KEYS,
+  validateSkillProperties,
+  type SkillProperties,
+} from "agent-skills-ts-sdk";
+import { z } from "zod";
 import {
   skillExecutionRequirementsSchema,
   type SkillApplicability,
@@ -13,14 +21,31 @@ import {
  * 发布 API、本地快照接受与运行准入共用本文件，避免校验规则出现多个来源（P0-C1）。
  */
 
-export const SKILL_NAME_MAX_LENGTH = 64;
-export const SKILL_DESCRIPTION_MAX_LENGTH = 1024;
+export const SKILL_NAME_MAX_LENGTH = MAX_SKILL_NAME_LENGTH;
+export const SKILL_DESCRIPTION_MAX_LENGTH = MAX_DESCRIPTION_LENGTH;
 /** 本地扫描边界的入口大小上限（§4.3 限制：入口大小；超限标「不完整」而非静默丢弃）。 */
 export const SKILL_ENTRY_MAX_BYTES = 256 * 1024;
 /** skillsPlugin 注入正文的总量预算（packages/harness 默认 40,000 字符）。 */
 export const SKILL_CONTEXT_BUDGET_CHARACTERS = 40_000;
 
 const kebabName = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/;
+const allowedFrontmatterFields = new Set<string>([...SKILL_FRONTMATTER_KEYS, "nova"]);
+const skillMetadataValueSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+const skillMetadataSchema = z
+  .record(z.string(), skillMetadataValueSchema)
+  .transform((metadata) =>
+    Object.fromEntries(Object.entries(metadata).map(([key, value]) => [key, value === null ? "" : String(value)])),
+  );
+const skillFrontmatterSchema = z
+  .object({
+    name: z.string().optional(),
+    description: z.string().optional(),
+    license: z.string().optional(),
+    compatibility: z.string().optional(),
+    "allowed-tools": z.string().optional(),
+    metadata: skillMetadataSchema.optional(),
+  })
+  .passthrough();
 
 export type SkillIssueCode =
   | "missing_frontmatter"
@@ -61,35 +86,41 @@ export function normalizeSkillText(text: string): string {
  * 名称与说明只从 frontmatter 派生；正文要求非空但不强制结构。
  */
 export function parseSkillMarkdown(input: string): SkillParseResult {
-  const issues: SkillIssue[] = [];
   const text = normalizeSkillText(input);
   const byteLength = Buffer.byteLength(text, "utf8");
   if (byteLength > SKILL_ENTRY_MAX_BYTES)
     return { ok: false, issues: [{ code: "too_large", message: `Skill entry exceeds ${SKILL_ENTRY_MAX_BYTES} bytes` }] };
-  const match = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(text);
-  if (!match) return { ok: false, issues: [{ code: "missing_frontmatter", message: "SKILL.md must start with a '---' frontmatter block" }] };
-  let frontmatter: unknown;
+
+  let document: ReturnType<typeof parseSkillDocument>;
   try {
-    frontmatter = parseYaml(match[1]!, { schema: "core", uniqueKeys: true });
+    document = parseSkillDocument(text);
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const isMissingFrontmatter = message.includes("must start with YAML frontmatter") || message.includes("frontmatter not properly closed");
     return {
       ok: false,
-      issues: [{ code: "invalid_frontmatter", message: `Frontmatter is not valid YAML: ${error instanceof Error ? error.message : String(error)}` }],
+      issues: [
+        isMissingFrontmatter
+          ? { code: "missing_frontmatter", message: "SKILL.md must start with a '---' frontmatter block" }
+          : { code: "invalid_frontmatter", message: `Frontmatter is not valid YAML: ${message}` },
+      ],
     };
   }
-  if (frontmatter === null || typeof frontmatter !== "object" || Array.isArray(frontmatter))
-    return { ok: false, issues: [{ code: "invalid_frontmatter", message: "Frontmatter must be a mapping" }] };
-  const record = frontmatter as Record<string, unknown>;
-  const name = record.name;
-  if (typeof name !== "string" || name.trim() === "") issues.push({ code: "missing_name", message: "Frontmatter requires 'name'" });
-  else if (name.length > SKILL_NAME_MAX_LENGTH) issues.push({ code: "name_too_long", message: `Skill name exceeds ${SKILL_NAME_MAX_LENGTH} characters` });
-  else if (!kebabName.test(name)) issues.push({ code: "invalid_name", message: "Skill name must be lowercase kebab-case" });
-  const description = record.description;
-  if (typeof description !== "string" || description.trim() === "")
-    issues.push({ code: "missing_description", message: "Frontmatter requires 'description'" });
-  else if (description.length > SKILL_DESCRIPTION_MAX_LENGTH)
-    issues.push({ code: "description_too_long", message: `Skill description exceeds ${SKILL_DESCRIPTION_MAX_LENGTH} characters` });
-  const requirementsParse = skillExecutionRequirementsSchema.safeParse(record.nova ?? {});
+
+  const frontmatterParse = skillFrontmatterSchema.safeParse(document.metadata);
+  if (!frontmatterParse.success) return { ok: false, issues: frontmatterParse.error.issues.map(frontmatterTypeIssue) };
+  const frontmatter = frontmatterParse.data;
+  const issues = validateSkillProperties(toSkillProperties(frontmatter)).map(skillValidationIssue);
+
+  const unsupportedFields = Object.keys(document.metadata).filter((field) => !allowedFrontmatterFields.has(field));
+  if (unsupportedFields.length > 0)
+    issues.push({ code: "invalid_frontmatter", message: `Unexpected frontmatter fields: ${unsupportedFields.sort().join(", ")}` });
+
+  const slug = frontmatter.name?.trim();
+  if (slug && !kebabName.test(slug) && !issues.some((issue) => issue.code === "invalid_name" || issue.code === "name_too_long"))
+    issues.push({ code: "invalid_name", message: "Skill name must be lowercase kebab-case" });
+
+  const requirementsParse = skillExecutionRequirementsSchema.safeParse(document.metadata.nova ?? {});
   if (!requirementsParse.success)
     issues.push({
       code: "invalid_requirements",
@@ -97,18 +128,50 @@ export function parseSkillMarkdown(input: string): SkillParseResult {
         .map((issue) => `${issue.path.join(".") || "nova"}: ${issue.message}`)
         .join("; ")}`,
     });
-  const body = text.slice(match[0].length).trim();
-  if (body === "") issues.push({ code: "empty_body", message: "SKILL.md body must describe the task method" });
+
+  if (document.body === "") issues.push({ code: "empty_body", message: "SKILL.md body must describe the task method" });
   if (issues.length > 0) return { ok: false, issues };
+
+  if (!slug || !frontmatter.description || !requirementsParse.success)
+    return { ok: false, issues: [{ code: "invalid_frontmatter", message: "Skill frontmatter is incomplete" }] };
+
   return {
     ok: true,
     definition: {
-      slug: name as string,
-      description: (description as string).trim(),
-      requirements: requirementsParse.data as SkillExecutionRequirements,
+      slug,
+      description: frontmatter.description.trim(),
+      requirements: requirementsParse.data,
       body: text,
     },
   };
+}
+
+function toSkillProperties(frontmatter: z.infer<typeof skillFrontmatterSchema>): SkillProperties {
+  return {
+    name: frontmatter.name?.trim() ?? "",
+    description: frontmatter.description?.trim() ?? "",
+    ...(frontmatter.license !== undefined ? { license: frontmatter.license } : {}),
+    ...(frontmatter.compatibility !== undefined ? { compatibility: frontmatter.compatibility } : {}),
+    ...(frontmatter["allowed-tools"] !== undefined ? { allowedTools: frontmatter["allowed-tools"] } : {}),
+    ...(frontmatter.metadata !== undefined ? { metadata: frontmatter.metadata } : {}),
+  };
+}
+
+function frontmatterTypeIssue(issue: z.ZodIssue): SkillIssue {
+  const field = issue.path[0];
+  if (field === "name") return { code: "missing_name", message: "Frontmatter requires 'name' as a string" };
+  if (field === "description") return { code: "missing_description", message: "Frontmatter requires 'description' as a string" };
+  return { code: "invalid_frontmatter", message: `Invalid frontmatter field ${issue.path.join(".")}: ${issue.message}` };
+}
+
+function skillValidationIssue(message: string): SkillIssue {
+  if (message.includes("name") && message.includes("64 character limit")) return { code: "name_too_long", message };
+  if (message.toLowerCase().includes("description exceeds")) return { code: "description_too_long", message };
+  if (message.includes("Field 'name' must be a non-empty string")) return { code: "missing_name", message: "Frontmatter requires 'name'" };
+  if (message.includes("Field 'description' must be a non-empty string"))
+    return { code: "missing_description", message: "Frontmatter requires 'description'" };
+  if (message.includes("name")) return { code: "invalid_name", message };
+  return { code: "invalid_frontmatter", message };
 }
 
 /**

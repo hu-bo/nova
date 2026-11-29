@@ -29,3 +29,4 @@ export {
 export { runtimeAdapters } from "./runtime-adapter.js";
 export { validateAgentProfile, acceptExecution, type AcceptedExecution, type PinnedExecution } from "./agent-profile.js";
 export { runProjectionReader } from "./run-projection.repository.js";
+export { readCheckpoint as readRunCheckpoint } from "./session-checkpoint.repository.js";

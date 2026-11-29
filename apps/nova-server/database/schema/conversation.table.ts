@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 import type { Configuration, Goal, Todo } from "@nova/agent-ui-contracts";
 import type { z } from "zod";
 import type { bindingSchema } from "../../src/modules/projects/index.js";
+import type { ConversationLocalSkillCatalogSnapshot } from "../../src/modules/skills/skill-directory.js";
 import type { projectBindings } from "./project-binding.table.js";
 import type { projects } from "./project.table.js";
 import type { runs } from "./run.table.js";
@@ -18,6 +19,8 @@ export interface ConversationMetadata {
   lastEventBatchId?: string;
   /** 会话持有的环境快照，`id` 来自 {@link projectBindings.id}。 */
   binding?: z.infer<typeof bindingSchema> | null;
+  /** 会话初始化时固定的本地技能版本引用和诊断；旧会话允许缺省以兼容读取。 */
+  localSkillCatalog?: ConversationLocalSkillCatalogSnapshot;
   goal?: Goal | null;
   plan?: Todo[];
   toolApprovals?: { environment: string; names: string[] } | null;

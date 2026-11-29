@@ -62,6 +62,10 @@ export class FakeRepository {
   rows: Row[] = [];
   versions: VersionRow[] = [];
 
+  async transaction<R>(operation: (repository: Omit<Repo, "transaction" | "tx">) => Promise<R>) {
+    return operation(this);
+  }
+
   async findRowById(id: string) {
     return this.rows.find((row) => row.id === id);
   }
@@ -86,6 +90,7 @@ export class FakeRepository {
     ownerUserId: string;
     runnerId: string;
     source: string;
+    projectId: string | null;
     workspaceId: string | null;
     relativeCwd: string | null;
     slug: string;
@@ -94,19 +99,24 @@ export class FakeRepository {
       (row) =>
         row.ownerUserId === input.ownerUserId &&
         row.source === input.source &&
-        row.runnerId === input.runnerId &&
-        row.workspaceId === input.workspaceId &&
-        row.relativeCwd === input.relativeCwd &&
+        row.projectId === input.projectId &&
+        (input.source === "runner-global" || input.projectId !== null ||
+          (row.runnerId === input.runnerId && row.workspaceId === input.workspaceId && row.relativeCwd === input.relativeCwd)) &&
         row.slug === input.slug,
     );
   }
   async insertLocalIdentity(input: Parameters<FakeRepository["findLocalIdentity"]>[0] & { description: string }) {
     const existing = await this.findLocalIdentity(input);
-    if (existing) return existing;
+    if (existing) {
+      existing.projectId = input.projectId;
+      existing.description = input.description;
+      return existing;
+    }
     const row = skillRow({
       source: input.source as SkillSource,
       slug: input.slug,
       ownerUserId: input.ownerUserId,
+      projectId: input.projectId,
       runnerId: input.runnerId,
       workspaceId: input.workspaceId,
       relativeCwd: input.relativeCwd,
@@ -117,6 +127,30 @@ export class FakeRepository {
   }
   async listAllLocalByRunner(ownerUserId: string, runnerRowId: string) {
     return this.rows.filter((row) => row.ownerUserId === ownerUserId && row.runnerId === runnerRowId);
+  }
+  async listLocalForEnvironment(input: {
+    ownerUserId: string;
+    projectId: string | null;
+    runnerRowId: string | null;
+    workspaceId: string | null;
+    relativeCwd: string | null;
+  }) {
+    return this.rows.flatMap((row) => {
+      const visible =
+        row.ownerUserId === input.ownerUserId &&
+        ((row.source === "runner-global" && row.projectId === null) ||
+          (row.source === "runner-project" && row.projectId === input.projectId && input.projectId !== null) ||
+          (row.source === "runner-project" &&
+            row.projectId === null &&
+            input.runnerRowId !== null &&
+            row.runnerId === input.runnerRowId &&
+            row.workspaceId === input.workspaceId &&
+            row.relativeCwd === input.relativeCwd));
+      const version = row.currentPublishedVersionId
+        ? this.versions.find((item) => item.id === row.currentPublishedVersionId)
+        : undefined;
+      return visible && version ? [{ skill: row, version }] : [];
+    });
   }
   async insertPlatformSkill(input: {
     ownerUserId: string;

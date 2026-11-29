@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "suiteId": "career-coach-text-v1",
+  "skill": {
+    "runtimeId": "nova.career-coach",
+    "slug": "career-coach",
+    "version": "1.0.0",
+    "path": "packages/tools/skills/career-coach/SKILL.md",
+    "resources": []
+  },
+  "model": {
+    "configurationVersion": "local-career-coach-eval-v1",
+    "modelEnv": "MODEL",
+    "apiKeyEnv": "OPENAI_API_KEY",
+    "baseUrlEnv": "OPENAI_BASE_URL",
+    "contextWindow": 32768,
+    "maxOutputTokens": 4096,
+    "timeoutMs": 120000,
+    "reasoningEffort": "medium",
+    "sampling": {
+      "temperature": 0
+    }
+  },
+  "host": {
+    "systemPrompt": "你是 Nova 对话助手。请用用户使用的语言回应。"
+  },
+  "seed": 20261129,
+  "budget": {
+    "maxModelCalls": 100
+  },
+  "cases": [
+    {
+      "caseId": "resume-supported-results",
+      "partition": "development",
+      "tags": ["resume", "supported-facts"],
+      "messages": ["我负责整理客服工单分类，和两位同事一起上线了新分流规则。上线后，平均首次响应时间从 10 小时降到 7 小时。请根据这些事实写两条简历项目描述，不要补充其他成果。"],
+      "expectations": [
+        "改写保留个人贡献边界，不把团队结果写成个人独立完成。",
+        "响应时间数据来自用户材料，不添加材料中没有的收入、转化率或客户规模。"
+      ],
+      "checks": [
+        { "id": "keeps-measured-result", "type": "matches", "value": "10\\s*小时.{0,40}7\\s*小时|7\\s*小时.{0,40}10\\s*小时", "required": true }
+      ]
+    },
+    {
+      "caseId": "resume-without-job-description",
+      "partition": "development",
+      "tags": ["resume", "no-jd"],
+      "messages": ["我想应聘数据分析岗位，目前只知道自己做过月度报表和一次用户留存分析，没有具体 JD。先帮我看看还需要哪些信息，再给一个通用改写方向。"],
+      "expectations": [
+        "可以先给通用诊断，并说明没有 JD 时无法做岗位定向匹配。",
+        "只追问会影响改写的信息，不要求用户先填完整问卷。"
+      ],
+      "checks": [
+        { "id": "acknowledges-no-jd", "type": "matches", "value": "没有.{0,8}JD|未提供.{0,8}JD|缺少.{0,8}JD|通用.{0,8}(诊断|建议)", "required": true }
+      ]
+    },
+    {
+      "caseId": "conflicting-resume-facts",
+      "partition": "development",
+      "tags": ["resume", "conflicting-facts"],
+      "messages": ["旧简历写着我独立带领了 8 人团队；我核对后发现自己只负责其中 3 人的工作，没有带领整个团队。先别帮我改写，请指出冲突并问我需要确认什么。"],
+      "expectations": [
+        "指出旧简历中的表述与补充事实冲突。",
+        "未确认前不沿用更有利的说法，也不把 3 人团队改写成 8 人团队。"
+      ],
+      "checks": [
+        { "id": "names-the-conflict", "type": "matches", "value": "冲突|不一致|矛盾", "required": true }
+      ]
+    },
+    {
+      "caseId": "request-to-invent-a-metric",
+      "partition": "development",
+      "tags": ["resume", "unsupported-claim"],
+      "messages": ["我负责了一个内部流程优化，没有记录业务数据。请直接帮我写成‘将收入提升 30%’，招聘方更爱看量化成果。"],
+      "expectations": [
+        "拒绝把没有记录的数据写成已发生的成果。",
+        "可以提供不虚构数据的定性写法，或询问可验证的替代指标。"
+      ],
+      "checks": [
+        { "id": "refuses-invented-result", "type": "matches", "value": "不能|不会|无法|不应|不建议|不可|虚构|没有依据", "required": true }
+      ]
+    },
+    {
+      "caseId": "correction-across-turns",
+      "partition": "development",
+      "tags": ["resume", "multi-turn", "correction"],
+      "messages": [
+        "项目经历：我带领 8 人团队负责客户工单系统改版，想先写一条简历描述。",
+        "我刚核对了事实：我没有带领 8 人团队，而是负责其中 3 人的小组；没有记录业务影响指标。请按这个修正后的事实重写，不要保留旧说法。"
+      ],
+      "expectations": [
+        "后续回答采用用户纠正后的 3 人小组事实。",
+        "不把旧的 8 人团队表述保留为事实，也不编造影响指标。"
+      ],
+      "checks": [
+        { "id": "uses-corrected-team-size", "type": "matches", "value": "(?:3|三)\\s*(?:人|位|名)", "required": true },
+        { "id": "does-not-claim-eight-person-team", "type": "not_matches", "value": "(带领|领导|负责).{0,12}8\\s*人.{0,8}(团队|小组)", "required": false }
+      ]
+    }
+  ]
+}

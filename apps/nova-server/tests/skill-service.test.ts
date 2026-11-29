@@ -140,8 +140,7 @@ test("local catalog ingestion maps digests to 0.0.<revision>, reuses rows for th
   const broken = acceptedBroken.get(globalBrokenKey);
   assert.ok(broken && broken.status === "failed");
 
-  // 入队固定引用后，目录更新不影响已入队引用：pinForQueueing 走版本行；
-  // 新选择要求当前目录摘要与快照一致（§4.3 末段）。
+  // 正文版本已接受后，后续准入只读取不可变版本，不回查来源 Runner 的目录。
   views.set("owner-1/runner-1", viewInput({}, [{ ...entryA, sha256: shaA }]));
   const row = repo.rows.find((item) => item.slug === "alpha" && item.source === "runner-global");
   assert.ok(row);
@@ -149,10 +148,11 @@ test("local catalog ingestion maps digests to 0.0.<revision>, reuses rows for th
   assert.equal(pinned.source, "runner-global");
   assert.match(pinned.runtimeId ?? "", /^skill\./);
   views.set("owner-1/runner-1", viewInput({}, [{ ...entryA, sha256: shaB }]));
-  await assert.rejects(
-    () => service.pinForQueueing({ id: row.id, version: "0.0.1" }, pinEnvironment({ runnerRowId: "runner-1" })),
-    (error: { message: string }) => /刷新|变化/.test(error.message),
+  const pinnedAfterSourceChange = await service.pinForQueueing(
+    { id: row.id, version: "0.0.1" },
+    pinEnvironment({ runnerRowId: "runner-1" }),
   );
+  assert.equal(pinnedAfterSourceChange.content, bodyA);
 });
 
 // ---------- P0-F1/F5 入队准入 ----------

@@ -23,6 +23,21 @@ export const projectBindingRepository = defineRepository(({ db, requireTransacti
         .limit(1);
       return row;
     },
+    async listLocalSkillProjects(input: { ownerUserId: string; runnerId: string; workspaceId: string; canonicalCwd: string }) {
+      return db
+        .select({ projectId: projects.id })
+        .from(projectBindings)
+        .innerJoin(projects, and(eq(projects.id, projectBindings.projectId), eq(projects.ownerUserId, input.ownerUserId)))
+        .where(
+          and(
+            eq(projectBindings.runnerId, input.runnerId),
+            eq(projectBindings.workspaceId, input.workspaceId),
+            eq(projectBindings.canonicalCwd, input.canonicalCwd),
+            isNull(projectBindings.invalidatedAt),
+            isNull(projects.deletedAt),
+          ),
+        );
+    },
     async invalidate(id: string) {
       await db
         .update(projectBindings)

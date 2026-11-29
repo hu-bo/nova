@@ -32,6 +32,7 @@
     "@nova/coding-harness": "workspace:^",
     "@nova/runner-sdk": "workspace:^",
     "@nova/tools": "workspace:^",
+    "agent-skills-ts-sdk": "2.5.0",
     "dotenv": "^16.4.7",
     "drizzle-orm": "^0.45.2",
     "fastify": "^5.7.2",

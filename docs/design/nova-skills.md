@@ -355,7 +355,8 @@ sequenceDiagram
 
 | 对象                     | 关键字段与约束                                                                                                                                                                              | 事实源                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `skills`                 | UUID、来源 `builtin/platform/runner-global/runner-project`、owner、可空 projectId、来源定位（Runner/workspace/cwd/name）、平台草稿、可空 currentPublishedVersionId、停用标记、编辑 revision | 管理身份；平台草稿可编辑，本地仅保存来源索引，不复制一份可编辑草稿 |
+| `skills`                 | UUID、来源 `builtin/platform/runner-global/runner-project`、slug、平台草稿、可空 currentPublishedVersionId、停用标记、编辑 revision                                                        | 技能定义与平台草稿；本地仅保存来源索引，不复制一份可编辑草稿       |
+| `skill_users`            | `skill_id` 主键、`owner_user_id`、可空 `project_id`、`runner_id`、`workspace_id`、`relative_cwd`                                                                                           | 每个用户技能一条归属与最近来源定位；内置技能没有归属行              |
 | `skill_versions`         | UUID、skillId、语义 version、发布正文、解析元数据、执行配置、内容摘要、可空资源清单、createdAt；`UNIQUE(skillId, version)`                                                                  | 不可变执行版本。资源功能上线后才加入对象引用                       |
 | `run_artifacts`          | UUID、runId、toolExecutionId、可空 skillVersionId、name、mimeType、size、sha256、objectKey、state、uploadStartedAt、错误、时间；`UNIQUE(runId, toolExecutionId)`                                 | 文件索引；归属由 Run/会话确定，避免另外维护可漂移的权限关系        |
 | `pending_inputs.payload` | 请求技能选择 + 经服务端验证的内部版本引用                                                                                                                                                   | 排队期间的版本固定与幂等依据                                       |
@@ -363,7 +364,7 @@ sequenceDiagram
 
 `skill_versions` 到技能、`run_artifacts` 到 Run 及可选版本设置外键。版本引用进入 JSONB 的队列与 checkpoint，由服务端校验；已发布版本采用保留策略，不提供直接物理删除入口。草稿保存携带编辑 revision，防止并发覆盖。
 
-本地来源按 `(owner, runnerId, scope, workspaceId/cwd, name)` 标识，按内容摘要复用不可变版本。Agent 目录首期由认证 session 持有，已选择的内容进入现有执行快照，暂不为仅有本地来源的 Agent 增加独立管理表。进程重连或目录刷新只更新可选目录，不改写历史快照。
+本地技能按 `(owner, 逻辑项目或个人范围, slug)` 标识；Runner、workspace 和 cwd 只记录最近来源定位，不参与授权判断。跨表唯一身份由服务端在事务中串行登记。版本按内容摘要复用不可变版本。Agent 目录首期由认证 session 持有，已选择的内容进入现有执行快照，暂不为仅有本地来源的 Agent 增加独立管理表。进程重连或目录刷新只更新可选目录，不改写历史快照。
 
 首版最多一个用户技能，所以产物可归属本次用户技能；只有内置技能或普通会话时按实际来源记录或留空。以后多用户技能协作时，再增加能被宿主验证的产物来源绑定。
 
@@ -439,7 +440,7 @@ P2 脚本验收另覆盖以下行为，P1 文件发布及已有脚本准入规�
 - 审批可查看固定版本内容、摘要及目标环境；普通 `bash` 会话授权不会被记录为包级认可。共享脚本须验证 Runner 对固定内容快照的核验/启动能力已实现，未实现则保持所有者自用。
 - 验证默认 120 秒、显式超时不超过 900 秒，以及 Run 恢复仍使用原截止时间；超时/取消后核实原进程结果，不能把残留文件当成测试通过或已完成交付。
 
-优先扩展已有 `apps/nova-server/tests/chat-protocol.integration.test.ts`、`specs.integration.test.ts`，验证技能加入后的排队、恢复与 Spec 行为；参照 `attachments.test.ts` 的存储替身模式验证产物服务。Harness 的技能版本校验和预算边界按需补充测试，不假设已有专门用例覆盖。产物模块增加必要的协议与崩溃窗口用例，真实数据库集成测试使用 `TEST_DATABASE_URL`。文件发布的真实端到端验收应在绑定 Runner 的工作区完成，包含断线、取消和上传状态未知场景。
+优先扩展已有 `apps/nova-server/tests/chat-protocol.integration.test.ts`、`specs.integration.test.ts`，验证技能加入后的排队、恢复与 Spec 行为。Harness 的技能版本校验和预算边界按需补充测试，不假设已有专门用例覆盖。产物模块增加必要的协议与崩溃窗口用例，真实数据库集成测试使用 `TEST_DATABASE_URL`。文件发布在绑定 Runner 的工作区用实际对象存储验收，包含断线、取消和上传状态未知场景。
 
 首版优先内置 `nova.skills-creater`，保留既有 `nova.career-coach` 和场景内置 `nova.spec`。`test-report`、`repo-review` 可作为创建助手的后续示范：前者产出 Markdown 报告，后者产出消息形式的审查结论。它们在对应执行链路完成后发布，不提前建立一批无法运行的技能目录。
 

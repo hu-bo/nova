@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { useClientConfig } from '@/features/models';
 import { useProjectBinding, useProjectQuery, useProjectsQuery } from '@/features/projects';
 import { useStartSpecMutation } from '@/features/specs';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePreferences } from '@/features/settings';
 import { type Attachment, type SkillSelection } from '@nova/agent-ui-contracts';
 import { Link, useNavigate } from '@tanstack/react-router';
@@ -13,6 +13,7 @@ import {
   ClipboardList,
   FolderKanban,
   GitPullRequest,
+  LoaderCircle,
   MessageCircle,
   Target,
   Terminal,
@@ -29,16 +30,23 @@ import { ConversationDetailsToggle } from './conversation-details-toggle';
 import { UnboundDialog } from './unbound-dialog';
 import { useConversationComposer } from './use-conversation-composer';
 import { CareerCoachTasks } from './career-coach-tasks';
+import { listSkills } from '@/api/generated/skills';
+import { errorMessage } from '@/api/api-error';
+import { useRefreshRunnerSkillsMutation } from '@/features/skills';
 
 export function DraftWorkspace({
   mode: initialMode,
   projectId: initialProjectId,
+  initialRunnerId,
+  initialSkillSource,
   initialSpecMode = false,
   careerCoach = false,
   initialSkill,
 }: {
   mode: 'chat' | 'project';
   projectId?: string | undefined;
+  initialRunnerId?: string | undefined;
+  initialSkillSource?: 'runner-global' | 'runner-project' | undefined;
   initialSpecMode?: boolean;
   careerCoach?: boolean;
   initialSkill?: SkillSelection | undefined;
@@ -81,8 +89,122 @@ export function DraftWorkspace({
         replace: true,
       }),
   });
+  const refreshRunnerSkills = useRefreshRunnerSkillsMutation();
+  const [localScanAttempt, setLocalScanAttempt] = useState(0);
+  const [localScanState, setLocalScanState] = useState<'pending' | 'ready' | 'stale' | 'error'>('pending');
+  const [localScanError, setLocalScanError] = useState<string | null>(null);
+  const [localSkillNotice, setLocalSkillNotice] = useState<string | null>(null);
+  const localScanPromise = useRef<{ key: string; promise: ReturnType<typeof refreshRunnerSkills.mutateAsync> } | null>(null);
+  const localScanRunnerId = mode === 'project' ? binding.data?.runnerId ?? null : initialRunnerId ?? null;
+  const localScanKey = localScanRunnerId
+    ? [mode, projectId ?? '', localScanRunnerId, binding.data?.workspaceId ?? '', binding.data?.canonicalCwd ?? ''].join('|')
+    : null;
+  useEffect(() => {
+    if (mode === 'project' && projectId && binding.isPending) return;
+    if (mode === 'project' && projectId && binding.error) {
+      setLocalScanState('ready');
+      return;
+    }
+    if (!localScanRunnerId || !localScanKey) {
+      setLocalScanState('ready');
+      return;
+    }
+    const existing = localScanPromise.current;
+    let promise = existing?.key === localScanKey ? existing.promise : undefined;
+    if (!promise) {
+      promise = refreshRunnerSkills.mutateAsync({
+        runnerId: localScanRunnerId,
+        body:
+          mode === 'project' && binding.data?.workspaceId && binding.data.canonicalCwd
+            ? {
+                scope: 'project',
+                workspaceId: binding.data.workspaceId,
+                relativeDir: binding.data.canonicalCwd,
+              }
+            : { scope: 'global' },
+      });
+      localScanPromise.current = { key: localScanKey, promise };
+    }
+    let cancelled = false;
+    setLocalScanState('pending');
+    setLocalScanError(null);
+    setLocalSkillNotice(null);
+    void promise
+      .then(async (result) => {
+        if (cancelled) return;
+        if (result.status === 'ready' && result.complete && initialSkill && initialSkillSource) {
+          const catalog = await listSkills({
+            limit: 100,
+            source: initialSkillSource,
+            ...(mode === 'project' && projectId ? { projectId } : { runnerId: localScanRunnerId }),
+          });
+          const refreshedSelection = catalog.items.find((item) => item.id === initialSkill.id);
+          if (refreshedSelection?.source === 'runner-global' || refreshedSelection?.source === 'runner-project')
+            ctl.setSelectedSkill({ id: refreshedSelection.id, version: refreshedSelection.version });
+          else {
+            ctl.setSelectedSkill(null);
+            setLocalSkillNotice('刷新后的本地目录中已没有该技能，已清除预选。');
+          }
+        }
+        if (cancelled) return;
+        setLocalScanState(result.status === 'ready' && result.complete ? 'ready' : 'stale');
+        if (!(result.status === 'ready' && result.complete))
+          setLocalScanError('目录扫描未完整接受；可以重试，或继续使用已接受的技能快照。');
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        setLocalScanState('error');
+        setLocalScanError(errorMessage(error));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    binding.data?.canonicalCwd,
+    binding.data?.runnerId,
+    binding.data?.workspaceId,
+    binding.error,
+    binding.isPending,
+    ctl.setSelectedSkill,
+    initialSkill,
+    initialSkillSource,
+    localScanAttempt,
+    localScanKey,
+    localScanRunnerId,
+    mode,
+    projectId,
+    refreshRunnerSkills.mutateAsync,
+  ]);
   const { preferences } = usePreferences();
   const unbound = mode === 'project' && !binding.isPending && !binding.data && !binding.error;
+  function retryLocalSkillScan() {
+    localScanPromise.current = null;
+    setLocalScanAttempt((attempt) => attempt + 1);
+  }
+
+  if (localScanState === 'pending')
+    return (
+      <div role="status" className="grid h-dvh place-items-center bg-white p-6 text-center">
+        <div>
+          <LoaderCircle className="mx-auto mb-3 animate-spin text-slate-500" size={22} aria-hidden="true" />
+          <p className="text-sm font-medium text-slate-700">正在准备本地技能目录…</p>
+          <p className="mt-1 text-xs text-slate-500">目录接受完成后，才会开放本次对话的技能选择。</p>
+        </div>
+      </div>
+    );
+  if ((localScanState === 'stale' || localScanState === 'error') && localScanError)
+    return (
+      <div role="alert" className="grid h-dvh place-items-center bg-white p-6 text-center">
+        <div className="max-w-md">
+          <p className="text-sm font-medium text-slate-800">本地技能目录暂不可用</p>
+          <p className="mt-2 text-sm text-slate-600">{localScanError}</p>
+          <div className="mt-4 flex justify-center gap-2">
+            <Button variant="outline" onPress={retryLocalSkillScan}>重试扫描</Button>
+            <Button variant="secondary" onPress={() => setLocalScanState('ready')}>继续使用已接受快照</Button>
+          </div>
+        </div>
+      </div>
+    );
   function start(prompt?: string, plan = false, goal = false) {
     if (plan) {
       ctl.setSpecArmed(false);
@@ -211,6 +333,9 @@ export function DraftWorkspace({
             </div>
           )}
           {ctl.skillCatalogError && <ErrorNotice error={ctl.skillCatalogError} />}
+          {localSkillNotice && (
+            <p role="status" className="mt-3 text-center text-xs text-amber-700">{localSkillNotice}</p>
+          )}
           {ctl.agentCatalogError && (
             <p role="status" className="mt-3 text-center text-[11px] text-slate-500">
               Agent 目录暂时无法读取，技能选择不受影响。

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import {
+  type AgentMessage,
   type ExecutionRecord,
   type MessagePart,
   type SessionCommit,
@@ -42,6 +43,69 @@ export function checkpointAfter(checkpoint: Checkpoint, next: SessionSnapshot, b
     };
   else if (batch.messages?.some((message) => message.role === "user")) delete updated.outcome;
   return updated;
+}
+
+/** Repair tool history left incomplete by an interrupted or pre-fix run before it is inherited. */
+export function repairNativeToolHistory(checkpoint: Checkpoint): Checkpoint {
+  if (checkpoint.backendId !== "nova") return checkpoint;
+  const snapshot = nativeSnapshot(checkpoint, 0);
+  const summaryBoundary = Math.min(snapshot.summary?.throughMessage ?? 0, snapshot.messages.length);
+  const prefix = snapshot.messages.slice(0, summaryBoundary);
+  const pending = new Map<string, Extract<MessagePart, { type: "tool-call" }>>();
+  const repaired: AgentMessage[] = [];
+  let changed = false;
+
+  for (const message of snapshot.messages.slice(summaryBoundary)) {
+    const parts: MessagePart[] = [];
+    for (const part of message.parts) {
+      if (part.type === "tool-call") {
+        if (pending.has(part.callId)) {
+          changed = true;
+          continue;
+        }
+        pending.set(part.callId, part);
+      } else if (part.type === "tool-result" && !pending.delete(part.callId)) {
+        changed = true;
+        continue;
+      }
+      parts.push(part);
+    }
+    if (parts.length !== message.parts.length) changed = true;
+    if (parts.length) repaired.push({ ...message, parts });
+    else if (message.parts.length) changed = true;
+  }
+
+  if (!changed && pending.size === 0) return checkpoint;
+  if (pending.size) {
+    const interrupted = [...pending.values()].map((call): AgentMessage => ({
+      id: randomUUID(),
+      role: "tool",
+      parts: [
+        {
+          type: "tool-result",
+          callId: call.callId,
+          name: call.name,
+          status: "failed",
+          value: {
+            error: {
+              code: "RUN_INTERRUPTED",
+              message: "The previous run ended before this tool result was recorded.",
+            },
+          },
+        },
+      ],
+    }));
+    repaired.push(...interrupted);
+    changed = true;
+  }
+
+  return {
+    ...checkpoint,
+    nativeState: {
+      ...snapshot,
+      messages: [...prefix, ...repaired],
+    } as unknown as Checkpoint["nativeState"],
+  };
 }
 
 /** A suspended run has no live loop to close its accepted calls when cancellation wins. */

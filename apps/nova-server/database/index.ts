@@ -20,6 +20,7 @@ export {
   specRevisions,
   specTaskAttempts,
   skills,
+  skillUsers,
   skillVersions,
   runArtifacts,
 } from "./schema/index.js";

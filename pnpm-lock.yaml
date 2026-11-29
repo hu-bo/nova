@@ -320,6 +320,9 @@ importers:
       '@nova/tools':
         specifier: workspace:^
         version: link:../../packages/tools
+      agent-skills-ts-sdk:
+        specifier: 2.5.0
+        version: 2.5.0
       dotenv:
         specifier: ^16.4.7
         version: 16.6.1
@@ -3094,6 +3097,10 @@ packages:
   agent-base@7.1.4:
     resolution: {integrity: sha512-MnA+YT8fwfJPgBx3m60MNqakm30XOkyIoH1y6huTQvC0PwZG7ki8NacLBcrPbNoo8vEZy7Jpuk7+jMO+CUovTQ==}
     engines: {node: '>= 14'}
+
+  agent-skills-ts-sdk@2.5.0:
+    resolution: {integrity: sha512-Gilk1a4OJFeHKoDdV5WgVjucYmfI7zxXVmjRahnkC7KYS6MZVKb5lf2wbYB4RQDFfBHhtS9xY/q+vGq3F7tCSg==}
+    engines: {node: '>=22.12'}
 
   ai@7.0.99:
     resolution: {integrity: sha512-Ov+3j/nSajaVH5hO8C94wN9wisG5tAJ8HWsLV9d/+nlzrRGUh3oYO3Kp1fRyUNWjAWLSpGLHLPaHCdfxb307Vg==}
@@ -8718,6 +8725,10 @@ snapshots:
       - supports-color
 
   agent-base@7.1.4: {}
+
+  agent-skills-ts-sdk@2.5.0:
+    dependencies:
+      yaml: 2.9.1
 
   ai@7.0.99(zod@4.6.4):
     dependencies:

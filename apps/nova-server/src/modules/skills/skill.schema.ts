@@ -59,9 +59,11 @@ export const skillListResponseSchema = z
   })
   .strict();
 
-const params = z.object({ skillId: z.uuid() }).strict();
-export const skillIdParamsSchema = params;
-export const skillVersionParamsSchema = params.extend({ version: skillVersionSchema });
+const builtinSkillIdSchema = z.string().regex(/^nova\.[a-z0-9]+(?:-[a-z0-9]+)*$/).max(69);
+const readableSkillIdSchema = z.union([z.uuid(), builtinSkillIdSchema]);
+export const skillIdParamsSchema = z.object({ skillId: readableSkillIdSchema }).strict();
+export const skillWriteIdParamsSchema = z.object({ skillId: z.uuid() }).strict();
+export const skillVersionParamsSchema = skillIdParamsSchema.extend({ version: skillVersionSchema });
 
 export const createSkillBodySchema = z
   .object({
@@ -95,7 +97,7 @@ export const skillVersionListQuerySchema = z
 
 export const versionSummarySchema = z
   .object({
-    id: z.uuid(),
+    id: readableSkillIdSchema,
     version: skillVersionSchema,
     slug: z.string(),
     description: z.string(),
@@ -108,7 +110,7 @@ export const versionSummarySchema = z
 
 export const skillDetailSchema = z
   .object({
-    id: z.uuid(),
+    id: readableSkillIdSchema,
     slug: z.string(),
     displayName: z.string().nullable(),
     description: z.string(),

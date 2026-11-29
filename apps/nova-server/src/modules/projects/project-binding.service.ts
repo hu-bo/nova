@@ -23,6 +23,12 @@ export class ProjectBindingService {
     return binding ? bindingSchema.parse(binding) : null;
   }
 
+  async listLocalSkillProjects(input: { ownerUserId: string; runnerId: string; workspaceId: string; relativeDir: string }) {
+    const canonicalCwd = input.relativeDir.replaceAll("\\", "/").replace(/^\.\/?/, "").replace(/^\/+|\/+$/g, "") || ".";
+    const rows = await this.repository.listLocalSkillProjects({ ...input, canonicalCwd });
+    return [...new Set(rows.map((row) => row.projectId))];
+  }
+
   async bind(id: string, ownerUserId: string, input: BindProjectInput) {
     const path = input.canonicalCwd.replace(/\\/g, "/");
     if (

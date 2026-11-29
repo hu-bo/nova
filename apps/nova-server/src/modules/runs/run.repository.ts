@@ -39,7 +39,12 @@ import { bindingSchema } from "../projects/index.js";
 import { advanceStream, streamStateOf, type StreamState } from "./stream-state.js";
 import { runProjectionReader, type RunProjectionReader } from "./run-projection.repository.js";
 import { readCheckpoint } from "./session-checkpoint.repository.js";
-import { cancelPendingTools, checkpointAfter, executionEffectState } from "./session-checkpoint.js";
+import {
+  cancelPendingTools,
+  checkpointAfter,
+  executionEffectState,
+  repairNativeToolHistory,
+} from "./session-checkpoint.js";
 import { projectToolContent } from "./tool-blocks.js";
 import { skillView } from "../skills/index.js";
 import { taskPlanSchema, validateDesign, validateTaskPlan } from "../specs/index.js";
@@ -321,11 +326,12 @@ export class RunRepository {
       ? await tx.select().from(runs).where(eq(runs.id, conversation.metadata.latestCheckpointRunId)).limit(1)
       : [];
     if (previous) previous.checkpoint = await readCheckpoint(tx, previous);
-    const inherited =
+    const previousCheckpoint =
       previous?.checkpoint?.backendId === configuration.backendId &&
       previous.checkpoint.epoch === conversation.contextEpoch
         ? previous.checkpoint
         : null;
+    const inherited = previousCheckpoint ? repairNativeToolHistory(previousCheckpoint) : null;
     const messageId = randomUUID();
     const environment = environmentKey(conversation, configuration);
     let specExecution: Checkpoint["specExecution"] = input?.payload.spec;

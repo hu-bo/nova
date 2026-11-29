@@ -171,7 +171,7 @@ apps/nova-server/
 - `ConversationReader.readOwnedHead(input)` 由 Scope 绑定调用方上下文；events 的游标校验在 Service 中声明 `repeatable read` 事务，会话头部和事件窗口使用相同的作用域。附件通过 `readMessageBlock` 读取归属校验后的消息块。
 - projects 的绑定 schema、业务规则与 SQL 分别位于 `project-binding.schema.ts`、`project-binding.service.ts`、`project-binding.repository.ts`。绑定用例拥有事务，Runner 工作区校验通过 `RunnerReader` 使用同一个 `tx`；项目锁仍负责串行化首次绑定和 revision 更新。
 - `UiEventWriter`、`runJournal` 与投影 reader 通过统一的依赖声明绑定事务，公开方法不接收原始 `tx`，没有单独的兼容入口。运行投影、会话 head 与 journal 一起提交。`EventRetentionService` 独立拥有清理事务，通过 `ConversationEventHeads` 按固定顺序锁定会话，批量删除过期事件前缀，再批量推进游标下界；两个模块共同提交或回滚。
-- conversations 与 runs 目前仍共同维护 conversation/input/run 运行聚合，ESLint 为这部分表访问保留显式白名单；这不代表其他模块可以访问它们。其余跨域协作只走公开 `index.ts`，禁止深层导入及外域表引用。`tests/architecture.test.ts` 验证这些护栏；真实 PostgreSQL 综合测试覆盖事务回滚、同快照读取、并发 revision/Token 轮换和资源归属。
+- conversations 与 runs 目前仍共同维护 conversation/input/run 运行聚合，ESLint 为这部分表访问保留显式白名单。其余跨域协作只走公开 `index.ts`，由 `pnpm --filter @nova/nova-server lint` 检查深层导入和外域表引用。真实 PostgreSQL 综合测试覆盖事务回滚、同快照读取、并发 revision/Token 轮换和资源归属。
 
 Repository / Service 使用统一的不可变 Scope 绑定机制，框架入口为 `defineRepository`、`defineService`、`createScope`，普通实例和 `.tx(tx)` 实例拥有独立依赖作用域。Service 嵌套调用加入已有事务，失败标记 rollback-only，事务结束后实例失效。具体 API、迁移方式和事务要求见 [Repository / Service 事务作用域](../architecture/transaction-scope.md)。
 

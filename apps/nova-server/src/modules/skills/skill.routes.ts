@@ -16,6 +16,7 @@ import {
   publishSkillVersionBodySchema,
   skillDetailSchema,
   skillIdParamsSchema,
+  skillWriteIdParamsSchema,
   skillListQuerySchema,
   skillListResponseSchema,
   skillVersionListQuerySchema,
@@ -85,7 +86,7 @@ export async function skillRoutes(
     schema: {
       operationId: "updateSkillDraft",
       tags: ["skills"],
-      params: skillIdParamsSchema,
+      params: skillWriteIdParamsSchema,
       body: updateSkillDraftBodySchema,
       response: { 200: okEnvelope(skillDetailSchema), ...errorResponses(400, 401, 404, 409) },
     },
@@ -105,7 +106,7 @@ export async function skillRoutes(
     schema: {
       operationId: "publishSkillVersion",
       tags: ["skills"],
-      params: skillIdParamsSchema,
+      params: skillWriteIdParamsSchema,
       body: publishSkillVersionBodySchema,
       response: { 200: okEnvelope(versionSummarySchema), ...errorResponses(400, 401, 404, 409) },
     },
@@ -149,7 +150,7 @@ export async function skillRoutes(
     schema: {
       operationId: "disableSkill",
       tags: ["skills"],
-      params: skillIdParamsSchema,
+      params: skillWriteIdParamsSchema,
       response: { 200: okEnvelope(skillDetailSchema), ...errorResponses(401, 404, 409) },
     },
   }, async (request) => {

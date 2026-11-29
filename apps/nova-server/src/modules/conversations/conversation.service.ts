@@ -7,7 +7,7 @@ import type { ConversationRow, ConversationRepository } from "./conversation.rep
 import type { ServiceTransaction } from "../../shared/scope.js";
 import type { UserModelProfilesService } from "../model-config/index.js";
 import type { RemoteConnectionService } from "../remotes/index.js";
-import type { SkillService, AgentProfileReference } from "../skills/index.js";
+import type { SkillService, AgentProfileReference, SkillEnvironment } from "../skills/index.js";
 import type { PinnedExecution } from "../runs/index.js";
 import { conversationSnapshotSchema, type CreateConversationInput } from "./conversation.schema.js";
 import { conversationView } from "../runs/index.js";
@@ -44,13 +44,21 @@ export class ConversationService {
       if (input.initialInput)
         await this.validateBlocks(input.initialInput.blocks, configuration, binding, owner, remotes);
       // 技能与 Agent 内容在入队事务内按已登记版本固定；不重读磁盘或“最新”。
-      const pinned = await this.pinExecution(skills, {
+      const skillEnvironment = skills.conversationEnvironment({
         ownerUserId: owner,
         configuration,
-        binding,
+        binding: binding
+          ? { runnerId: binding.runnerId, workspaceId: binding.workspaceId, canonicalCwd: binding.canonicalCwd }
+          : null,
         projectId: input.projectId ?? null,
         specSession: false,
+      });
+      const localSkillCatalog = await skills.captureConversationLocalSkillCatalog(skillEnvironment);
+      const pinned = await this.pinExecution(skills, {
+        configuration,
+        environment: skillEnvironment,
         skill: input.initialInput?.skill,
+        localSkillVersionIds: localSkillCatalog.versionIds,
       });
       return toDTO(
         await repository.create({
@@ -67,6 +75,7 @@ export class ConversationService {
           metadata: {
             binding,
             configuration,
+            localSkillCatalog,
             goal: input.goal ? { ...input.goal, status: "ready", revision: 1, iterations: 0 } : null,
           },
           ...(input.initialInput ? { initialInput: input.initialInput } : {}),
@@ -132,13 +141,20 @@ export class ConversationService {
         input.ownerUserId,
         remotes,
       );
-      const pinned = await this.pinExecution(skills, {
+      const skillEnvironment = skills.conversationEnvironment({
         ownerUserId: input.ownerUserId,
         configuration,
         binding: conversation.metadata.binding ?? null,
         projectId: conversation.projectId,
         specSession: Boolean(conversation.metadata.specId),
+      });
+      const pinned = await this.pinExecution(skills, {
+        configuration,
+        environment: skillEnvironment,
         skill: input.skill,
+        ...(conversation.metadata.localSkillCatalog
+          ? { localSkillVersionIds: conversation.metadata.localSkillCatalog.versionIds }
+          : {}),
       });
       return repository.enqueue(input, pinned);
     });
@@ -150,32 +166,22 @@ export class ConversationService {
   private async pinExecution(
     skills: SkillService,
     input: {
-      ownerUserId: string;
       configuration: Configuration;
-      binding: { runnerId: string | null; workspaceId: string; canonicalCwd: string } | null | undefined;
-      projectId: string | null;
-      specSession: boolean;
+      environment: SkillEnvironment;
       skill?: { id: string; version: string } | undefined;
+      localSkillVersionIds?: readonly string[];
     },
   ): Promise<PinnedExecution> {
-    const environment = skills.conversationEnvironment({
-      ownerUserId: input.ownerUserId,
-      specSession: input.specSession,
-      projectId: input.projectId,
-      configuration: input.configuration,
-      binding: input.binding
-        ? { runnerId: input.binding.runnerId, workspaceId: input.binding.workspaceId, canonicalCwd: input.binding.canonicalCwd }
-        : null,
-    });
     const pinned: PinnedExecution = {};
     const profile = input.configuration.agentProfile;
     if (profile && "source" in profile) {
       if (profile.source === "platform")
         throw new DomainError("VALIDATION_ERROR", "Platform agent profiles are not available yet");
       const reference: AgentProfileReference = { source: profile.source, refId: profile.refId, version: profile.version };
-      pinned.agent = await skills.pinAgent(reference, environment);
+      pinned.agent = await skills.pinAgent(reference, input.environment);
     }
-    if (input.skill) pinned.skill = await skills.pinForQueueing(input.skill, environment);
+    if (input.skill)
+      pinned.skill = await skills.pinForQueueing(input.skill, input.environment, input.localSkillVersionIds);
     return pinned;
   }
   updateGoal(id: string, owner: string, action: "pause" | "resume" | "complete" | "remove", revision: number) {

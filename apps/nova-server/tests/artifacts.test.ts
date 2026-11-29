@@ -9,7 +9,7 @@ import type { ArtifactObjectStorage } from "../src/modules/artifacts/object-stor
 import { MAX_ARTIFACT_BYTES } from "../src/modules/artifacts/object-storage.js";
 import type { RunClaim } from "../src/modules/runs/index.js";
 
-/** 替身实现：与真实仓储/结算端口同语义的内存版本（参照 attachments.test.ts 的存储替身模式）。 */
+/** 替身实现：与真实仓储/结算端口同语义的内存版本。 */
 
 class FakeArtifacts {
   rows = new Map<string, ArtifactRow>();

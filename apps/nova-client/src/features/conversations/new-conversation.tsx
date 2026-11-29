@@ -11,15 +11,26 @@ import { DraftWorkspace } from './draft-workspace';
 export function NewConversation() {
   const search = useSearch({ strict: false }) as {
     projectId?: string;
+    runnerId?: string;
     mode?: 'spec' | 'career';
+    localSkillSource?: 'runner-global' | 'runner-project';
     skill?: { id: string; version: string };
   };
   const initialSkill = skillSelectionSchema.safeParse(search.skill);
   return (
     <DraftWorkspace
-      key={(search.projectId ?? 'chat') + ':' + (search.mode ?? 'chat')}
+      key={[
+        search.projectId ?? 'chat',
+        search.mode ?? 'chat',
+        search.runnerId ?? '',
+        search.localSkillSource ?? '',
+        search.skill?.id ?? '',
+        search.skill?.version ?? '',
+      ].join(':')}
       mode={search.projectId ? 'project' : 'chat'}
       projectId={search.projectId}
+      initialRunnerId={search.runnerId}
+      initialSkillSource={search.localSkillSource}
       initialSpecMode={search.mode === 'spec'}
       careerCoach={search.mode === 'career' && !search.projectId}
       {...(initialSkill.success ? { initialSkill: initialSkill.data } : {})}

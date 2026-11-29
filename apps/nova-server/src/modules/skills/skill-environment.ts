@@ -7,6 +7,7 @@ import type { RunnerReader } from "../runners/index.js";
 import { createRemoteTools } from "@nova/tools/harness";
 import type { SkillEnvironment } from "./skill.service.js";
 import type { SkillCatalogQuery } from "./skill-catalog.js";
+import type { ConversationLocalSkillCatalogSnapshot } from "./skill-directory.js";
 
 /**
  * 查询参数 → 执行环境解析（§8.2 GET /skills 行：会话按原绑定、项目按当前绑定、
@@ -77,6 +78,7 @@ export async function resolveSkillEnvironment(
       bindingRunnerId: binding?.runnerId ?? null,
       workspaceId: binding?.workspaceId ?? null,
       canonicalCwd: binding?.canonicalCwd ?? null,
+      ...(conversation.localSkillCatalog ? { localSkillCatalog: conversation.localSkillCatalog } : {}),
     });
   }
   if (query.projectId) {
@@ -112,6 +114,7 @@ function withConfiguration(
     bindingRunnerId: string | null;
     workspaceId: string | null;
     canonicalCwd: string | null;
+    localSkillCatalog?: ConversationLocalSkillCatalogSnapshot;
   },
 ): SkillEnvironment {
   const isChat = Boolean(configuration.agentProfile);
@@ -126,5 +129,6 @@ function withConfiguration(
     runnerRowId: context.bindingRunnerId,
     workspaceId: context.workspaceId,
     relativeCwd: context.canonicalCwd,
+    ...(context.localSkillCatalog ? { localSkillCatalog: context.localSkillCatalog } : {}),
   };
 }

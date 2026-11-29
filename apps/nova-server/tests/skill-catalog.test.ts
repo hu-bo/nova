@@ -18,14 +18,22 @@ function entry(overrides: Partial<LocalCatalogEntry> & { name: string; sha256: s
   };
 }
 
-const catalogEnvironment = pinEnvironment({ runnerRowId: "runner-1", workspaceId: "ws-1", relativeCwd: "apps/api" });
+const catalogEnvironment = pinEnvironment({
+  projectId: "project-1",
+  runnerRowId: "runner-1",
+  workspaceId: "ws-1",
+  relativeCwd: "apps/api",
+});
 
 async function fixture() {
   const repo = repository();
   const views = new Map<string, LocalCatalogView>();
   const snapshots = new Map<string, string>();
   const directory = fakeDirectory(views, snapshots);
-  const service = new SkillService(repo, directory, { storageConfigured: true });
+  const service = new SkillService(repo, directory, { storageConfigured: true }, undefined, {
+    listLocalSkillProjects: async ({ workspaceId, relativeDir }) =>
+      workspaceId === "ws-1" && relativeDir === "apps/api" ? ["project-1"] : [],
+  });
   const catalog: CatalogSource = { repository: repo, directory };
   return { repo, views, snapshots, directory, service, catalog };
 }
@@ -74,22 +82,25 @@ test("directory merges builtin, platform and local sources with shadowing and st
   const search = await listSkillCatalog(catalog, catalogEnvironment, { limit: 50, q: "求职" });
   assert.deepEqual(search.items.map((item) => item.id), ["nova.career-coach"]);
 
-  // 无 Runner 环境（页面默认）：只有内置 + 平台，没有本地项。
+  // 无 Runner 环境：用户全局快照仍可见，项目快照不跨项目泄漏。
   const page = await listSkillCatalog(catalog, pinEnvironment({ runnerRowId: null, workspaceId: null }), { limit: 50 });
-  assert.ok(page.items.every((item) => item.source === "builtin" || item.source === "platform"));
+  assert.ok(page.items.some((item) => item.source === "runner-global" && item.id === globalItem!.id));
+  assert.ok(!page.items.some((item) => item.source === "runner-project"));
   assert.equal(page.catalog, null);
 
-  // 离线 Runner：本地项带 runner_offline 原因，不当作“没有技能”。
+  // 离线 Runner：已接受版本仍可用；目录状态单独标记为离线。
   views.set("owner-1/runner-1", viewInput({ status: "offline", online: false }, [globalAlpha, projectAlpha]));
   const offline = await listSkillCatalog(catalog, catalogEnvironment, { limit: 50 });
   const offlineLocal = offline.items.filter((item) => item.source.startsWith("runner-"));
   assert.ok(offlineLocal.length > 0);
-  assert.ok(offlineLocal.every((item) => item.applicability.reasons.some((reason) => reason.code === "runner_offline")));
+  assert.equal(offline.catalog?.status, "offline");
+  assert.ok(offlineLocal.every((item) => !item.applicability.reasons.some((reason) => reason.code === "runner_offline")));
 
-  // 过期目录：新选择标注需要重新核实。
+  // 过期目录不使已经接受的不可变版本失效。
   views.set("owner-1/runner-1", viewInput({ status: "stale" }, [globalAlpha, projectAlpha]));
   const stale = await listSkillCatalog(catalog, catalogEnvironment, { limit: 50, source: "runner-project" });
-  assert.ok(stale.items[0]!.applicability.reasons.some((reason) => reason.code === "catalog_incomplete"));
+  assert.equal(stale.catalog?.status, "stale");
+  assert.ok(!stale.items[0]!.applicability.reasons.some((reason) => reason.code === "catalog_incomplete"));
   void repo;
 });
 
@@ -108,7 +119,7 @@ test("plan mode marks workspace/tool skills unavailable in the directory", async
   void directory;
 });
 
-test("local identity comes from (owner, runner, scope, workspace, cwd, name) - two runners do not share", async () => {
+test("local global identity follows the owner and name across Runner changes", async () => {
   const { snapshots, views, service, directory, catalog } = await fixture();
   const body = skillFile("same-name", "同名技能");
   const sha = "d".repeat(64);
@@ -124,6 +135,6 @@ test("local identity comes from (owner, runner, scope, workspace, cwd, name) - t
   const second = await listSkillCatalog(catalog, pinEnvironment({ runnerRowId: "runner-2" }), { limit: 50, source: "runner-global" });
   assert.equal(first.items.length, 1);
   assert.equal(second.items.length, 1);
-  assert.notEqual(first.items[0]!.id, second.items[0]!.id, "两个 Runner 的同名全局技能不是同一资源");
+  assert.equal(first.items[0]!.id, second.items[0]!.id, "同一用户的全局技能在不同 Runner 上保持同一身份");
   assert.equal(localEntryKey(entryGlobal), "global|||same-name");
 });

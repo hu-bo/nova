@@ -1,6 +1,7 @@
 import { createScope, defineRepository } from "../../shared/scope.js";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Block, Configuration } from "@nova/agent-ui-contracts";
+import type { ConversationLocalSkillCatalogSnapshot } from "../skills/skill-directory.js";
 import { conversations, messages, runs, type Database } from "../../../database/index.js";
 
 export type MessageReference = { ownerUserId: string; conversationId: string; messageId: string; blockId: string };
@@ -14,7 +15,14 @@ export interface ConversationReader {
   readEnvironment(input: {
     conversationId: string;
     ownerUserId: string;
-  }): Promise<{ mode: "chat" | "project"; projectId: string | null; specId: string | null; configuration: Configuration | null; binding: unknown } | undefined>;
+  }): Promise<{
+    mode: "chat" | "project";
+    projectId: string | null;
+    specId: string | null;
+    configuration: Configuration | null;
+    binding: unknown;
+    localSkillCatalog?: ConversationLocalSkillCatalogSnapshot;
+  } | undefined>;
 }
 
 export const conversationReader = defineRepository(({ db }): ConversationReader => {
@@ -62,6 +70,7 @@ export const conversationReader = defineRepository(({ db }): ConversationReader 
         specId: row.metadata.specId ?? null,
         configuration: row.metadata.configuration ?? null,
         binding: row.metadata.binding ?? null,
+        ...(row.metadata.localSkillCatalog ? { localSkillCatalog: row.metadata.localSkillCatalog } : {}),
       };
     },
   };

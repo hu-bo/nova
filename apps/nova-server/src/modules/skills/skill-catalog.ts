@@ -9,21 +9,20 @@ import { evaluateSkillApplicability } from "./skill-definition.js";
 import {
   catalogEntryFromVersion,
   DEFAULT_REQUIREMENTS,
-  localEntryKey,
   normalizeRelativeDir,
   SCENARIO_BUILTIN_RUNTIME_IDS,
   type SkillEnvironment,
 } from "./skill.service.js";
 import type { SkillRepository } from "./skill.repository.js";
-import type { LocalCatalogEntry, LocalCatalogView, SkillDirectoryPort } from "./skill-directory.js";
+import type { LocalCatalogView, SkillDirectoryPort } from "./skill-directory.js";
 import type { SkillRow } from "../../../database/schema/skill.table.js";
 import type { SkillVersionRow } from "../../../database/schema/skill-version.table.js";
 
 /**
  * 合并目录查询（docs/design/nova-skills.md §3.1、§8.2 GET /skills、P0-C4）。
- * 内置 + 平台 + 当前 Runner 全局层 + 会话/项目目录层（canonicalCwd 精确匹配，不向上继承）。
- * 只读：本函数不触发快照 RPC（快照在接受目录发布时已摄取，详情正文走版本详情接口）。
- * 分页游标只作用于平台来源；内置与本地条目数量有界，每页返回；客户端按隔离键缓存合并。
+ * 内置 + 平台 + 用户全局 + 当前逻辑工作区的已接受快照。
+ * 只读：本函数不触发扫描或快照 RPC；Runner 状态只作为单独的目录诊断返回。
+ * 分页游标只作用于平台来源；本地条目按用户/项目归属查询，正文走版本详情接口。
  */
 
 export type SkillCatalogQuery = {
@@ -88,161 +87,88 @@ export async function listSkillCatalog(
   }
 
   const wantsLocal = query.source === undefined || query.source === "runner-global" || query.source === "runner-project";
-  const view = wantsLocal && environment.runnerRowId ? directory.view(environment.runnerRowId, environment.ownerUserId) : undefined;
-  if (view) items.push(...(await localEntries(source, environment, view, query)));
+  const view =
+    wantsLocal && !environment.localSkillCatalog && environment.runnerRowId
+      ? directory.view(environment.runnerRowId, environment.ownerUserId)
+      : undefined;
+  if (wantsLocal) items.push(...(await localEntries(source, environment, query)));
+  let catalog: SkillCatalogResult["catalog"] = null;
+  if (environment.localSkillCatalog && environment.runnerRowId) {
+    catalog = {
+      runnerId: environment.runnerRowId,
+      status: environment.localSkillCatalog.status ?? "offline",
+      revision: environment.localSkillCatalog.revision ?? 0,
+      complete: environment.localSkillCatalog.complete,
+      diagnostics: [...environment.localSkillCatalog.diagnostics],
+    };
+  } else if (view) catalog = catalogMeta(view, environment);
 
   return {
-    items: applyShadowing(items).filter((item) => (query.source ? item.source === query.source : matchesQuery(item, query.q))),
+    items: applyShadowing(items).filter(
+      (item) => (!query.source || item.source === query.source) && matchesQuery(item, query.q),
+    ),
     nextCursor,
-    catalog: view ? catalogMeta(view, environment) : null,
+    catalog,
   };
 }
 
 async function localEntries(
   source: CatalogSource,
   environment: SkillEnvironment,
-  view: LocalCatalogView,
   query: SkillCatalogQuery,
 ): Promise<SkillCatalogEntry[]> {
-  const rows = await source.repository.listAllLocalByRunner(environment.ownerUserId, environment.runnerRowId!);
-  const rowByKey = new Map<string, SkillRow>();
-  for (const row of rows) rowByKey.set(identityKeyFromRow(row), row);
-  const relevant = view.entries.filter((entry) => {
-    if (entry.kind !== "skill" || !matchesLayer(entry, environment)) return false;
-    if (query.source === undefined) return true;
-    return query.source === "runner-global" ? entry.scope === "global" : entry.scope === "project";
+  const rows = environment.localSkillCatalog
+    ? await source.repository.listLocalForVersionIds({
+        ownerUserId: environment.ownerUserId,
+        projectId: environment.projectId,
+        versionIds: environment.localSkillCatalog.versionIds,
+      })
+    : await source.repository.listLocalForEnvironment({
+        ownerUserId: environment.ownerUserId,
+        projectId: environment.projectId,
+        runnerRowId: environment.runnerRowId,
+        workspaceId: environment.workspaceId,
+        relativeCwd: normalizeRelativeDir(environment.relativeCwd),
+      });
+  rows.sort((left, right) => {
+    const leftProjectMatch = left.skill.projectId === environment.projectId ? 0 : 1;
+    const rightProjectMatch = right.skill.projectId === environment.projectId ? 0 : 1;
+    return leftProjectMatch - rightProjectMatch;
   });
-  const pairs = relevant.flatMap((entry) => {
-    const row = rowByKey.get(localEntryKey(entry));
-    return row ? [{ skillId: row.id, sourceSha256: entry.sha256 }] : [];
-  });
-  const versions = await source.repository.listVersionsBySourceSha(pairs);
-  const versionByKey = new Map(versions.map((version) => [`${version.skillId}|${version.sourceSha256}`, version]));
+  const seen = new Set<string>();
   const entries: SkillCatalogEntry[] = [];
-  for (const item of relevant) {
-    const row = rowByKey.get(localEntryKey(item));
-    if (!row) {
-      entries.push(pendingLocalEntry(item, environment));
-      continue;
-    }
-    const version = versionByKey.get(`${row.id}|${item.sha256}`);
-    if (version) {
-      entries.push(localView(catalogEntryFromVersion(row, version, { status: "available", reasons: [] }), item, row, environment, view));
-      continue;
-    }
-    // 摘要未登记（快照/解析失败或刚发布目录尚未完成接受）：显示为待核实，不冒充可选。
-    const placeholder = catalogEntryFromVersion(row, placeholderVersion(row, item), {
-      status: "unavailable",
-      reasons: [{ code: "catalog_incomplete", message: "本地技能尚未完成快照登记，请刷新目录后重新核实" }],
-    });
-    entries.push(localView(placeholder, item, row, environment, view));
-  }
-  return entries;
-}
+  for (const { skill, version } of rows) {
+    if (query.source === "runner-global" && skill.source !== "runner-global") continue;
+    if (query.source === "runner-project" && skill.source !== "runner-project") continue;
+    const scope = skill.source === "runner-global" ? "global" : "project";
+    const identity = localScopeNameKey(scope, skill.slug);
+    if (seen.has(identity)) continue;
+    seen.add(identity);
 
-function placeholderVersion(row: SkillRow, entry: LocalCatalogEntry): SkillVersionRow {
-  const base = {
-    id: "",
-    skillId: row.id,
-    version: "0.0.0",
-    body: "",
-    slug: entry.name,
-    description: entry.description,
-    displayName: row.displayName,
-    requirements: DEFAULT_REQUIREMENTS,
-    sha256: entry.sha256,
-    sourceSha256: entry.sha256,
-    resources: null,
-    createdAt: new Date(0),
-  };
-  return base as SkillVersionRow;
-}
-
-function localView(
-  entry: SkillCatalogEntry,
-  catalogEntry: LocalCatalogEntry,
-  row: SkillRow,
-  environment: SkillEnvironment,
-  view: LocalCatalogView,
-): SkillCatalogEntry {
-  const reasons: SkillUnavailability[] = [...viewReasons(view), ...entry.applicability.reasons];
-  if (entry.applicability.status === "available")
+    const reasons: SkillUnavailability[] = [];
+    if (skill.disabled) reasons.push({ code: "disabled", message: "技能已停用，不能新选择" });
+    if (skill.source === "runner-project" && (!skill.projectId || skill.projectId !== environment.projectId))
+      reasons.push({ code: "out_of_scope", message: "本地技能未归属当前逻辑工作区" });
     reasons.push(
-      ...evaluateSkillApplicability(entry.requirements, {
+      ...evaluateSkillApplicability(version.requirements ?? DEFAULT_REQUIREMENTS, {
         mode: environment.mode,
         hasWorkspace: environment.hasWorkspace,
         hostToolNames: environment.hostToolNames,
         storageConfigured: environment.storageConfigured,
       }).reasons,
     );
-  const disabled = row.disabled;
-  if (disabled) reasons.push({ code: "disabled", message: "技能已停用，不能新选择" });
-  return {
-    ...entry,
-    source: row.source,
-    runnerId: row.runnerId,
-    workspaceId: row.workspaceId,
-    cwd: row.relativeCwd,
-    sha256: catalogEntry.sha256,
-    disabled,
-    applicability: { status: reasons.length === 0 ? "available" : "unavailable", reasons },
-  };
-}
-
-function viewReasons(view: LocalCatalogView): SkillUnavailability[] {
-  switch (view.status) {
-    case "unsupported":
-      return [{ code: "runner_unsupported", message: "该 Runner 未提供本地技能发现能力" }];
-    case "offline":
-      return [{ code: "runner_offline", message: "本地技能所属 Runner 当前离线" }];
-    case "scanning":
-      return [{ code: "catalog_incomplete", message: "本地目录扫描中，结果稍后更新" }];
-    case "stale":
-      return [{ code: "catalog_incomplete", message: "本地目录已过期，请刷新后重新核实" }];
-    case "incomplete":
-      return [{ code: "catalog_incomplete", message: "本地目录扫描不完整，请刷新后重新核实" }];
-    case "ready":
-      return view.complete ? [] : [{ code: "catalog_incomplete", message: "本地目录扫描不完整，请刷新后重新核实" }];
+    entries.push(
+      catalogEntryFromVersion(skill, version, {
+        status: reasons.length === 0 ? "available" : "unavailable",
+        reasons,
+      }),
+    );
   }
+  return entries;
 }
 
-function pendingLocalEntry(entry: LocalCatalogEntry, environment: SkillEnvironment): SkillCatalogEntry {
-  return {
-    id: `unregistered.${entry.name}`,
-    version: "0.0.0",
-    name: entry.name,
-    description: entry.description,
-    source: entry.scope === "global" ? "runner-global" : "runner-project",
-    requirements: DEFAULT_REQUIREMENTS,
-    projectId: null,
-    runnerId: environment.runnerRowId,
-    workspaceId: entry.scope === "project" ? entry.workspaceId : null,
-    cwd: entry.scope === "project" ? normalizeRelativeDir(entry.relativeDir) : null,
-    sha256: entry.sha256,
-    applicability: {
-      status: "unavailable",
-      reasons: [{ code: "catalog_incomplete", message: "本地技能尚未完成快照登记，请刷新目录后重新核实" }],
-    },
-    disabled: false,
-  };
-}
-
-/** 项目层按 canonicalCwd 目录精确匹配；不把整个 workspace 混给所有子项目（§4.3）。 */
-function matchesLayer(entry: LocalCatalogEntry, environment: SkillEnvironment): boolean {
-  if (entry.scope === "global") return true;
-  return (
-    entry.workspaceId === environment.workspaceId &&
-    normalizeRelativeDir(entry.relativeDir) === normalizeRelativeDir(environment.relativeCwd)
-  );
-}
-
-function identityKeyFromRow(row: SkillRow): string {
-  return localEntryKey({
-    scope: row.source === "runner-global" ? "global" : "project",
-    workspaceId: row.workspaceId ?? "",
-    relativeDir: row.relativeCwd ?? ".",
-    name: row.slug,
-  });
+function localScopeNameKey(scope: "global" | "project", name: string): string {
+  return `${scope}|${name}`;
 }
 
 function builtinEntry(row: SkillRow, version: SkillVersionRow, environment: SkillEnvironment, runtimeId: string): SkillCatalogEntry {
@@ -293,7 +219,7 @@ function platformEntry(row: SkillRow, version: SkillVersionRow | undefined, envi
 }
 
 /**
- * 同名覆盖展示（§4.3 身份与覆盖）：项目 > 当前 Runner 全局；被遮蔽的全局项仍返回并标注。
+ * 同名覆盖展示（§4.3 身份与覆盖）：项目 > 用户全局；被遮蔽的全局项仍返回并标注。
  * 内置以 `nova.*` 确切 ID 呈现，不参与磁盘 slug 覆盖判定（磁盘同名文件不替换内置）。
  */
 function applyShadowing(items: SkillCatalogEntry[]): SkillCatalogEntry[] {
@@ -308,7 +234,12 @@ function applyShadowing(items: SkillCatalogEntry[]): SkillCatalogEntry[] {
     );
     return {
       ...item,
-      shadowedBy: { name: item.name, source: "runner-project" as SkillSource, runnerId: shadow?.runnerId ?? item.runnerId, projectId: null },
+      shadowedBy: {
+        name: item.name,
+        source: "runner-project" as SkillSource,
+        runnerId: shadow?.runnerId ?? item.runnerId,
+        projectId: shadow?.projectId ?? null,
+      },
     };
   });
 }

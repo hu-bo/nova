@@ -17,5 +17,6 @@ export { specs } from "./spec.table.js";
 export { specRevisions } from "./spec-revision.table.js";
 export { specTaskAttempts } from "./spec-task-attempt.table.js";
 export { skills } from "./skill.table.js";
+export { skillUsers } from "./skill-user.table.js";
 export { skillVersions } from "./skill-version.table.js";
 export { runArtifacts } from "./run-artifact.table.js";

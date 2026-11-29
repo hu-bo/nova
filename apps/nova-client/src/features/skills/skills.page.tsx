@@ -16,6 +16,7 @@ import {
   useSkillCatalogQuery,
   useSkillVersionDetailQuery,
 } from './skills.queries';
+import { SkillsManagementPanel } from './skills.management';
 
 /** 与 routes/skills/index.tsx 的 validateSearch 对齐的读取形状；筛选全部进 URL（§3.1）。 */
 export type SkillsSearch = {
@@ -126,12 +127,14 @@ function SkillDetailPanel({
   version,
   onClose,
   onUse,
+  onManage,
 }: {
   entry: SkillCatalogEntryItem | undefined;
   skillId: string;
   version: string | null;
   onClose: () => void;
   onUse: () => void;
+  onManage: () => void;
 }) {
   const detail = useSkillVersionDetailQuery(skillId, version);
   const body = detail.data;
@@ -152,6 +155,11 @@ function SkillDetailPanel({
           <X size={15} />
         </Button>
       </div>
+      {entry?.source === 'platform' && (
+        <Button className="mt-3 w-full" variant="outline" onPress={onManage}>
+          编辑平台技能
+        </Button>
+      )}
       {!version && (
         <p role="status" className="mt-4 text-xs text-slate-500">
           未指定版本：请从列表选择技能查看正文。
@@ -258,6 +266,7 @@ export function SkillsPage() {
   });
   const [keyword, setKeyword] = useState(search.q ?? '');
   const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
+  const [managementSkillId, setManagementSkillId] = useState<string | null | undefined>(undefined);
   const refreshMutation = useRefreshRunnerSkillsMutation();
 
   useEffect(() => {
@@ -294,12 +303,15 @@ export function SkillsPage() {
       replace: true,
     });
   }
-  function openConversation(skill: { id: string; version: string }) {
+  function openConversation(skill: { id: string; version: string }, source?: SkillSource) {
     // 「在会话中使用」：新会话草稿预选技能标签，发送后才执行（§3.1）。
+    const localSkillSource = source === 'runner-global' || source === 'runner-project' ? source : undefined;
     void navigate({
       to: '/conversations',
       search: {
         ...(search.projectId ? { projectId: search.projectId } : {}),
+        ...(!search.projectId && activeRunnerId ? { runnerId: activeRunnerId } : {}),
+        ...(localSkillSource ? { localSkillSource } : {}),
         skill,
       },
     });
@@ -447,7 +459,7 @@ export function SkillsPage() {
             projectNames={projectNames}
             runnerNames={runnerNames}
             onOpen={() => openDetail(item)}
-            onUse={() => openConversation({ id: item.id, version: item.version })}
+            onUse={() => openConversation({ id: item.id, version: item.version }, item.source)}
           />
         ))}
         {catalogQuery.hasNextPage && (
@@ -469,10 +481,13 @@ export function SkillsPage() {
         <div className="min-w-0 pl-10 lg:pl-0">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">我的技能</h1>
           <p className="mt-2 text-sm text-slate-500">
-            查看平台技能、内置技能与所选设备/项目的本地技能；页面只读取与预选，不会执行技能。
+            查看和管理平台技能、内置技能与用户/项目范围的本地技能；页面不会执行技能。
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" onPress={() => setManagementSkillId(null)}>
+            新建平台技能
+          </Button>
           <Button
             variant="outline"
             disabled={refreshDisabled}
@@ -621,20 +636,33 @@ export function SkillsPage() {
         </p>
       )}
 
-      <div className={search.skillId ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]' : 'grid gap-4'}>
+      <div className={search.skillId || managementSkillId !== undefined ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]' : 'grid gap-4'}>
         {renderList()}
-        {search.skillId && (
+        {managementSkillId !== undefined ? (
+          <SkillsManagementPanel
+            initialSkillId={managementSkillId}
+            projectId={search.projectId ?? null}
+            onClose={() => setManagementSkillId(undefined)}
+            onOpenVersion={(skillId, version) => {
+              setManagementSkillId(undefined);
+              setFilters({ skillId, version });
+            }}
+          />
+        ) : search.skillId ? (
           <SkillDetailPanel
             entry={selectedEntry}
             skillId={search.skillId}
             version={search.version ?? null}
             onClose={() => setFilters({ skillId: undefined, version: undefined })}
+            onManage={() => {
+              if (selectedEntry?.source === 'platform') setManagementSkillId(selectedEntry.id);
+            }}
             onUse={() => {
               if (search.skillId && search.version)
-                openConversation({ id: search.skillId, version: search.version });
+                openConversation({ id: search.skillId, version: search.version }, selectedEntry?.source);
             }}
           />
-        )}
+        ) : null}
       </div>
     </div>
   );

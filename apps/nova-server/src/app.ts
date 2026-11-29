@@ -104,11 +104,13 @@ export async function buildApp(config: AppConfig, options: { exportMode?: boolea
     app.decorate("localResources", localResources);
     const uploadsEnabled = Boolean(config.MINIO_ENDPOINT && config.MINIO_ACCESS_KEY && config.MINIO_SECRET_KEY);
     const skillRepository = createSkillRepository(app.db);
+    const projectBindings = createProjectBindingService(app);
     const skillService = new SkillService(
       skillRepository,
       localResources.port(),
       { storageConfigured: uploadsEnabled },
       createUserModelProfilesService(app),
+      projectBindings,
     );
     localResources.setCatalogAcceptor((input) => skillService.accept(input));
     app.decorate("skillService", skillService);
