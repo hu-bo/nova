@@ -17,6 +17,8 @@ export const skillListQuerySchema = z
     conversationId: conversationIdSchema.optional(),
     projectId: z.uuid().optional(),
     runnerId: z.uuid().optional(),
+    backendId: z.enum(["nova", "opencode"]).optional(),
+    mode: z.enum(["plan", "build", "auto"]).optional(),
     source: skillSourceSchema.optional(),
     q: z.string().trim().min(1).max(128).optional(),
     cursor: z.string().max(256).optional(),

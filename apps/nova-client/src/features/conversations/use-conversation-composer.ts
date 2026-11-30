@@ -9,9 +9,17 @@ import type {
   RemoteExplorerProps,
 } from '@nova/chat-ui';
 import { z } from 'zod';
-import type { Attachment, AgentProfile, Configuration, InputBlock, QueuedInput, SkillSelection } from '@nova/agent-ui-contracts';
+import type {
+  Attachment,
+  AgentProfile,
+  Configuration,
+  InputBlock,
+  QueuedInput,
+  SkillSelection,
+} from '@nova/agent-ui-contracts';
 import {
   CHAT_AGENT_PROFILE,
+  supportsExecutionMode,
   executionBudgetSchema,
 } from '@nova/agent-ui-contracts';
 import {
@@ -183,6 +191,12 @@ export function useConversationComposer(options: ConversationComposerOptions) {
     onClearContext,
   } = options;
   const { identity } = useIdentity();
+  const [draftBackendId, setDraftBackendId] = useState<'nova' | 'opencode'>('nova');
+  const backendId = runtime?.backendId ?? draftBackendId;
+  const openCode = backendId === 'opencode';
+  const [openCodeModel, setOpenCodeModel] = useState(
+    runtime?.backendId === 'opencode' ? (runtime.modelId ?? '') : '',
+  );
   const [selectedSkill, setSelectedSkill] = useState<SkillSelection | null>(
     options.initialSkill ?? null,
   );
@@ -198,11 +212,18 @@ export function useConversationComposer(options: ConversationComposerOptions) {
   const previousEpoch = useRef(options.contextEpoch);
   const catalogFilters = useMemo<SkillEnvironmentFilters>(() => {
     if (conversationId) return { conversationId };
-    if (projectId) return { projectId };
+    if (projectId)
+      return {
+        projectId,
+        backendId: openCode ? 'opencode' : 'nova',
+        mode: openCode ? 'build' : (runtime?.mode ?? 'build'),
+      };
     return {};
-  }, [conversationId, projectId]);
+  }, [conversationId, projectId, openCode, runtime?.mode]);
   const skillCatalog = useSkillCatalogQuery(catalogFilters, { enabled: supportsSkills });
-  const agentCatalog = useAgentCatalogQuery(catalogFilters, { enabled: supportsSkills });
+  const agentCatalog = useAgentCatalogQuery(catalogFilters, {
+    enabled: supportsSkills && !openCode,
+  });
   const skillItems = useMemo(
     () => skillCatalog.data?.pages.flatMap((page) => page.items) ?? [],
     [skillCatalog.data],
@@ -383,6 +404,7 @@ export function useConversationComposer(options: ConversationComposerOptions) {
   }
 
   function changeConversationExecutionMode(nextMode: ExecutionMode) {
+    if (!supportsExecutionMode(backendId, nextMode)) return;
     const previousMode = executionMode;
     setSpecArmed(false);
     setExecutionMode(nextMode);
@@ -434,14 +456,30 @@ export function useConversationComposer(options: ConversationComposerOptions) {
       ].filter(
         (skill) =>
           (!options.specSession || !['goal', 'build', 'auto'].includes(skill.id)) &&
-          (!chatAgent || skill.id === 'clear'),
+          (!chatAgent || skill.id === 'clear') &&
+          (!openCode || skill.id === 'clear' || skill.id === 'build'),
       ),
-    [conversationId, isRunning, options.specSession, chatAgent],
+    [conversationId, isRunning, options.specSession, chatAgent, openCode],
   );
 
   async function submit(submission: ComposerSubmission<Attachment>): Promise<boolean> {
     setError(null);
     let message = submission.text.trim();
+    if (
+      openCode &&
+      (submission.attachments.length ||
+        submission.files.length ||
+        /^\/(goal|spec|plan|auto)(?:\s|$)/.test(message))
+    ) {
+      setError(
+        new ApiError(
+          409,
+          'OPENCODE_CAPABILITY_UNAVAILABLE',
+          'OpenCode 目前支持 Build 文字对话与纯正文技能。',
+        ),
+      );
+      return false;
+    }
     let requestedModeChange: ExecutionMode | undefined;
     let modePersisted = false;
     if (
@@ -558,21 +596,24 @@ export function useConversationComposer(options: ConversationComposerOptions) {
       const profileId = submission.model ?? modelProfileId;
       const profile = modelSettings.profiles.find((entry) => entry.id === profileId);
       const requestedEffort = submission.reasoningEffort ?? reasoningEffort;
-      if (!parsedBudget.success)
+      if (!openCode && !parsedBudget.success)
         throw new ApiError(400, 400, '执行预算需要填写正整数，留空表示不限制。');
       const agentProfileConfig = resolveAgentProfile();
       const runConfig: Configuration = {
-        backendId: runtime?.backendId ?? 'nova',
-        ...(executionBudget ? { budget: executionBudget } : {}),
+        backendId,
+        ...(!openCode && executionBudget ? { budget: executionBudget } : {}),
         ...(agentProfileConfig ? { agentProfile: agentProfileConfig } : {}),
-        modelId: await modelSettings.resolveModelId(profileId),
-        reasoningEffort: profile?.thinkingLevels.includes(requestedEffort as ModelThinkingLevel)
-          ? (requestedEffort as ModelThinkingLevel)
-          : undefined,
+        modelId: openCode
+          ? openCodeModel.trim() || null
+          : await modelSettings.resolveModelId(profileId),
+        reasoningEffort:
+          !openCode && profile?.thinkingLevels.includes(requestedEffort as ModelThinkingLevel)
+            ? (requestedEffort as ModelThinkingLevel)
+            : undefined,
         mode: chatAgent || startsSpec ? 'plan' : nextMode,
         remoteConnectionId: !chatAgent ? remoteConnectionId || undefined : undefined,
       };
-      if (config.data?.capabilities.execution && !runConfig.modelId)
+      if (!openCode && config.data?.capabilities.execution && !runConfig.modelId)
         throw new ApiError(400, 'MODEL_REQUIRED', '请先选择或配置一个模型。');
       const payload = submission.attachments.map((item) => item.metadata);
       const blocks: InputBlock[] = [
@@ -801,12 +842,12 @@ export function useConversationComposer(options: ConversationComposerOptions) {
   const composer: ChatComposerConfig<Attachment> = {
     value: text,
     onTextChange: changeText,
-    ...(!chatAgent ? { onFilesSelected: (files: File[]) => uploads.add(files) } : {}),
+    ...(!chatAgent && !openCode ? { onFilesSelected: (files: File[]) => uploads.add(files) } : {}),
     disabled: sending,
     submitDisabled: blocked || (chatAgent && skillCatalog.isPending),
     // 粘贴/选择文件默认开启，不随 capabilities.uploads（服务端 MINIO .env 配置）静默禁用；
     // 存储未就绪时由上传队列把服务端 503 明确展示为单条失败，可重试。
-    allowFiles: !chatAgent,
+    allowFiles: !chatAgent && !openCode,
     accept: IMAGE_ACCEPT,
     attachments,
     onAttachmentsChange: (next) => {
@@ -815,11 +856,11 @@ export function useConversationComposer(options: ConversationComposerOptions) {
       for (const entry of uploads.entries)
         if (entry.status === 'ready' && !ids.has(entry.id)) uploads.remove(entry.id);
     },
-    ...(!chatAgent ? { onAttachmentButtonClick: addAttachment } : {}),
-    models: modelOptions,
+    ...(!chatAgent && !openCode ? { onAttachmentButtonClick: addAttachment } : {}),
+    models: openCode ? [] : modelOptions,
     model: modelProfileId,
     onModelChange: changeModel,
-    reasoningEfforts,
+    reasoningEfforts: openCode ? [] : reasoningEfforts,
     reasoningEffort,
     onReasoningEffortChange: changeReasoning,
     skills,
@@ -833,7 +874,7 @@ export function useConversationComposer(options: ConversationComposerOptions) {
         setGoalArmed(false);
       }
     },
-    agents: supportsSkills ? (agentCatalog.data?.items ?? []) : [],
+    agents: supportsSkills && !openCode ? (agentCatalog.data?.items ?? []) : [],
     selectedAgent,
     onAgentChange: supportsSkills
       ? (agent) => {
@@ -848,6 +889,19 @@ export function useConversationComposer(options: ConversationComposerOptions) {
     placeholder,
   };
   return {
+    backendId,
+    openCode,
+    openCodeModel,
+    setOpenCodeModel,
+    changeBackend: (value: 'nova' | 'opencode') => {
+      if (conversationId) return;
+      setDraftBackendId(value);
+      setSelectedAgent(null);
+      setSelectedSkill(null);
+      setExecutionMode('build');
+      setSpecArmed(false);
+      setGoalArmed(false);
+    },
     chatAgent,
     selectedSkill,
     setSelectedSkill,
@@ -857,7 +911,7 @@ export function useConversationComposer(options: ConversationComposerOptions) {
     skillCatalogError: skillCatalog.error,
     agentCatalogError: agentCatalog.error,
     specSession: Boolean(options.specSession),
-    canStartSpec: !conversationId,
+    canStartSpec: !conversationId && !openCode,
     specArmed,
     setSpecArmed,
     composer,

@@ -1,6 +1,6 @@
 # Nova 接入 OpenCode 2 设计
 
-**HTTP/SSE 候选设计。** 已用 Windows 上的 OpenCode 2.4.1 验证核心 API 行为。[ACP 试点方案](opencode-runtime-alternatives.md)定义首版范围。若阶段 2 将执行跨 Worker 存活或恢复挂起审批设为硬验收，再评估此方案。
+**HTTP/SSE 候选设计。** 已用 Windows 上的 OpenCode 2.4.1 验证核心 API 行为。[ACP 试点方案](opencode-runtime-alternatives.md)定义首版范围，候选运行时对比见[替代运行时调研](opencode-runtime-alternatives.md#6-替代运行时调研)。若阶段 2 将执行跨 Worker 存活或恢复挂起审批设为硬验收，再评估此方案。
 
 ## 1. 目标与首版范围
 

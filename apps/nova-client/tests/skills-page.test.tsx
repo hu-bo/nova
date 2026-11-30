@@ -168,6 +168,7 @@ describe('skills page filters and detail', () => {
         to: '/conversations',
         search: {
           projectId: 'project-1',
+          localSkillSource: 'runner-project',
           skill: { id: makeItem().id, version: '0.0.2' },
         },
       }),

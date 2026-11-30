@@ -27,6 +27,7 @@ export {
   queuedInput,
 } from "./run-dto.js";
 export { runtimeAdapters } from "./runtime-adapter.js";
+export { openCodeLocalDirectory, verifyOpenCodeVersion } from "./opencode-local.js";
 export { validateAgentProfile, acceptExecution, type AcceptedExecution, type PinnedExecution } from "./agent-profile.js";
 export { runProjectionReader } from "./run-projection.repository.js";
 export { readCheckpoint as readRunCheckpoint } from "./session-checkpoint.repository.js";

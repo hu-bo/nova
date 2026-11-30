@@ -10,6 +10,7 @@ import {
 import { z } from "zod";
 import {
   skillExecutionRequirementsSchema,
+  supportsExecutionMode,
   type SkillApplicability,
   type SkillExecutionRequirements,
   type SkillUnavailabilityCode,
@@ -201,6 +202,9 @@ export function skillVersionSha256(
 
 /** 目录展示与入队校验共用的运行环境上下文（§3 第 4 条、§4.1 执行配置表）。 */
 export type SkillAdmissionContext = {
+  backendId?: string;
+  hasResources?: boolean;
+  skillId?: string;
   mode: "plan" | "build" | "auto";
   hasWorkspace: boolean;
   /** 当前宿主按模式实际提供的工具名；requiredTools 只能引用其中已有工具，不注册新工具（红线 1）。 */
@@ -215,6 +219,10 @@ export function evaluateSkillApplicability(
   context: SkillAdmissionContext,
 ): SkillApplicability {
   const reasons: SkillUnavailability[] = [];
+  if (context.backendId === "opencode" && (context.hasResources || context.skillId === "nova.spec" || requirements.requiresPublishing))
+    reasons.push({ code: "tools_unavailable", message: "OpenCode 目前仅支持纯正文技能；资源、Spec 与产物发布尚未接入" });
+  if (!supportsExecutionMode(context.backendId ?? "nova", context.mode))
+    reasons.push({ code: "mode_not_allowed", message: "OpenCode 目前仅开放 Build 模式" });
   if (!requirements.allowedModes.includes(context.mode))
     reasons.push({
       code: "mode_not_allowed" satisfies SkillUnavailabilityCode,

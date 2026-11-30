@@ -410,10 +410,44 @@ function tokenCount(value: number | undefined): number | null {
   return value;
 }
 
+const providerErrorSchema = z.object({
+  error: z.object({ message: z.string().trim().min(1) }).optional(),
+  message: z.string().trim().min(1).optional(),
+});
+
+function providerBodyMessage(body: string): string | undefined {
+  const parse = (text: string): string | undefined => {
+    try {
+      const value: unknown = JSON.parse(text);
+      const result = providerErrorSchema.safeParse(value);
+      if (result.success) return result.data.error?.message ?? result.data.message;
+    } catch {
+      // A proxy may return plain text or HTML instead of a provider error.
+    }
+    return undefined;
+  };
+  const message = parse(body);
+  if (message) return message;
+  // HTTP failures can still be SSE; the SDK's JSON error handler then only gives statusText.
+  for (const event of body.split(/\r?\n\r?\n/)) {
+    const data = event
+      .split(/\r?\n/)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).trimStart())
+      .join("\n");
+    const detail = parse(data);
+    if (detail) return detail;
+  }
+  return undefined;
+}
+
 /** Provider error text for display: single line, length-bounded, only from typed provider errors. */
 function providerDetail(error: unknown): string | undefined {
   let raw: string | undefined;
-  if (APICallError.isInstance(error)) raw = error.message || error.responseBody;
+  if (APICallError.isInstance(error))
+    raw =
+      (error.responseBody ? providerBodyMessage(error.responseBody) : undefined) ??
+      (error.message || error.responseBody);
   else if (StreamProviderError.isInstance(error)) raw = error.message;
   const text = raw?.replace(/\s+/g, " ").trim();
   if (!text) return undefined;

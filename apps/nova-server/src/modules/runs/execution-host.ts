@@ -7,6 +7,7 @@ import type { JobRecord } from "../../jobs/postgres-job-store.js";
 import { createRemoteService } from "../remotes/index.js";
 import { createUserModelProfilesService } from "../model-config/index.js";
 import { ConversationExecutor } from "./conversation-executor.js";
+import { createRunnerReader } from "../runners/index.js";
 import type { UploadStorage } from "../attachments/index.js";
 import type { ArtifactService } from "../artifacts/index.js";
 export function startConversationExecution(
@@ -22,6 +23,7 @@ export function startConversationExecution(
     models: createUserModelProfilesService(app),
     remotes: createRemoteService(app),
     runners: app.runnerConnections,
+    runnerReader: createRunnerReader(app.db),
     localResources: app.localResources,
     artifacts,
     uploads,

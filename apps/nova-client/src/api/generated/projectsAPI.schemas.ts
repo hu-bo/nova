@@ -3340,6 +3340,8 @@ projectId?: string;
  * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
  */
 runnerId?: string;
+backendId?: ListSkillsBackendId;
+mode?: ListSkillsMode;
 source?: ListSkillsSource;
 /**
  * @minLength 1
@@ -3356,6 +3358,23 @@ cursor?: string;
  */
 limit?: number;
 };
+
+export type ListSkillsBackendId = typeof ListSkillsBackendId[keyof typeof ListSkillsBackendId];
+
+
+export const ListSkillsBackendId = {
+  nova: 'nova',
+  opencode: 'opencode',
+} as const;
+
+export type ListSkillsMode = typeof ListSkillsMode[keyof typeof ListSkillsMode];
+
+
+export const ListSkillsMode = {
+  plan: 'plan',
+  build: 'build',
+  auto: 'auto',
+} as const;
 
 export type ListSkillsSource = typeof ListSkillsSource[keyof typeof ListSkillsSource];
 
@@ -3637,7 +3656,6 @@ export type CreateSkill201CurrentPublishedRequirements = {
  * @nullable
  */
 export type CreateSkill201CurrentPublished = {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /** @pattern ^\d+\.\d+\.\d+$ */
   version: string;
@@ -3686,7 +3704,6 @@ export type CreateSkill201Draft = {
 } | null;
 
 export type CreateSkill201 = {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   slug: string;
   /** @nullable */
@@ -3745,7 +3762,6 @@ export type GetSkill200CurrentPublishedRequirements = {
  * @nullable
  */
 export type GetSkill200CurrentPublished = {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /** @pattern ^\d+\.\d+\.\d+$ */
   version: string;
@@ -3794,7 +3810,6 @@ export type GetSkill200Draft = {
 } | null;
 
 export type GetSkill200 = {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   slug: string;
   /** @nullable */
@@ -3888,7 +3903,6 @@ export type UpdateSkillDraft200CurrentPublishedRequirements = {
  * @nullable
  */
 export type UpdateSkillDraft200CurrentPublished = {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /** @pattern ^\d+\.\d+\.\d+$ */
   version: string;
@@ -3937,7 +3951,6 @@ export type UpdateSkillDraft200Draft = {
 } | null;
 
 export type UpdateSkillDraft200 = {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   slug: string;
   /** @nullable */
@@ -3993,7 +4006,6 @@ export type PublishSkillVersion200Requirements = {
 };
 
 export type PublishSkillVersion200 = {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /** @pattern ^\d+\.\d+\.\d+$ */
   version: string;
@@ -4041,7 +4053,6 @@ export type ListSkillVersions200ItemsItemRequirements = {
 };
 
 export type ListSkillVersions200ItemsItem = {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /** @pattern ^\d+\.\d+\.\d+$ */
   version: string;
@@ -4278,7 +4289,6 @@ export type DisableSkill200CurrentPublishedRequirements = {
  * @nullable
  */
 export type DisableSkill200CurrentPublished = {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /** @pattern ^\d+\.\d+\.\d+$ */
   version: string;
@@ -4327,7 +4337,6 @@ export type DisableSkill200Draft = {
 } | null;
 
 export type DisableSkill200 = {
-  /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   slug: string;
   /** @nullable */

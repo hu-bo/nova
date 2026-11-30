@@ -19,13 +19,16 @@ export type SkillEnvironmentFilters = {
   conversationId?: string | undefined;
   projectId?: string | undefined;
   runnerId?: string | undefined;
+  backendId?: 'nova' | 'opencode' | undefined;
+  mode?: 'plan' | 'build' | 'auto' | undefined;
   source?: ListSkillsParams['source'];
   q?: string | undefined;
 };
 
 function catalogKeyFilters(filters: SkillEnvironmentFilters): Record<string, string> {
   const next: Record<string, string> = {};
-  for (const [key, value] of Object.entries(filters)) if (typeof value === 'string' && value) next[key] = value;
+  for (const [key, value] of Object.entries(filters))
+    if (typeof value === 'string' && value) next[key] = value;
   return next;
 }
 
@@ -34,6 +37,8 @@ function catalogParams(filters: SkillEnvironmentFilters, cursor?: string): ListS
   if (filters.conversationId) params.conversationId = filters.conversationId;
   if (filters.projectId) params.projectId = filters.projectId;
   if (filters.runnerId) params.runnerId = filters.runnerId;
+  if (filters.backendId) params.backendId = filters.backendId;
+  if (filters.mode) params.mode = filters.mode;
   if (filters.source) params.source = filters.source;
   if (filters.q) params.q = filters.q;
   if (cursor) params.cursor = cursor;
@@ -47,7 +52,10 @@ export function useSkillCatalogQuery(
 ) {
   const { identity } = useIdentity();
   return useInfiniteQuery({
-    queryKey: queryKeys.skills.catalog(identity?.identityId ?? 'anonymous', catalogKeyFilters(filters)),
+    queryKey: queryKeys.skills.catalog(
+      identity?.identityId ?? 'anonymous',
+      catalogKeyFilters(filters),
+    ),
     enabled: options.enabled !== false && Boolean(identity),
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) => listSkills(catalogParams(filters, pageParam), { signal }),

@@ -109,7 +109,7 @@ export const emptyProjection = (conversation: ConversationRow): Snapshot => ({
 });
 
 export function publicInteraction(interaction: Checkpoint["interactions"][number]): Interaction {
-  const { response: _response, acceptedRevision: _revision, ...view } = interaction;
+  const { response: _response, acceptedRevision: _revision, acpRequest: _request, ...view } = interaction;
   return view;
 }
 

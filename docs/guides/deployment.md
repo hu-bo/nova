@@ -8,7 +8,7 @@ nova-dsh 接替 nova，沿用 nova 的三个独立 Drone 配置。各应用分�
 | `apps/nova-server`   | `@nova/nova-server`                 | `/data/app/agent-server`       |
 | `apps/model-console` | `@nova/model-console`                | `/data/app/model-console/dist` |
 
-`apps/model-console` 原名 `model-gateway-client`，目录、包名、Drone 任务名、上传路径和服务器目录已一并改名；nova-client、nova-server 仍沿用旧服务器目录。首次发布前先 `mv /data/app/model-gateway-client /data/app/model-console` 并把站点 root 指向新目录，或先发布再改 root，两种方式切换期间该站点都会短暂 404。新的 Drone 缓存卷 `/var/lib/drone-cache/pnpm/nova-dsh-model-console` 首次构建需要重新下载依赖。
+`apps/model-console` 原名 `model-gateway-client`，目录、包名、Drone 任务名、上传路径和服务器目录已一并改名；nova-client、nova-server 仍沿用旧服务器目录。首次发布前先 `mv /data/app/model-gateway-client /data/app/model-console` 并把站点 root 指向新目录，或先发布再改 root，两种方式切换期间该站点都会短暂 404。新的 Drone 缓存卷 `/var/lib/drone-cache/pnpm/nova-model-console` 首次构建需要重新下载依赖。
 
 ## Drone 配置
 
@@ -38,12 +38,12 @@ SCP 日志出现 `tar: can't open 'nova-server.tar.gz': Permission denied` 时�
 | `SSH_PWD`                 | 服务器 root 的 SSH 密码，端口 22                            |
 | `API_CONFIG_TOKEN_SECRET` | 仅 nova-server 任务需要，用于拉取配置中心 `nova-server/env` |
 
-构建和运行镜像统一为 `node:22-alpine`，要求 Node ≥ 22.18；pnpm 固定为仓库的 `9.15.9`。三个任务使用各自的缓存目录 `/var/lib/drone-cache/pnpm/nova-dsh-<应用名>`，不再叠加 restore/rebuild 插件。主机缓存卷要求 Drone 仓库设为 trusted，见 [Drone Host Volumes](https://docs.drone.io/pipeline/docker/syntax/volumes/host/)。每条流水线限制并发为 1，上传目录按应用名和构建编号隔离，三个应用可以分别发布。
+构建和运行镜像统一为 `node:22-alpine`，要求 Node ≥ 22.18；pnpm 固定为仓库的 `9.15.9`。三个任务分别使用主机缓存目录 `/var/lib/drone-cache/pnpm/nova-client`、`/var/lib/drone-cache/pnpm/nova-server` 和 `/var/lib/drone-cache/pnpm/nova-model-console`，挂载到缓存插件和构建容器的 `/cache`，pnpm store 设为 `/cache/pnpm-store`。构建前由 `restore-pnpm-cache` 使用 `drillster/drone-volume-cache` 恢复 pnpm store，构建打包成功后由 `rebuild-pnpm-cache` 使用同一插件保存缓存，再执行 SCP 和发布。两个缓存步骤的 `settings.mount` 均为 `/cache/pnpm-store`。安装使用 `--frozen-lockfile --prefer-offline`，优先复用缓存，缺少的依赖再从 registry 下载，见 [pnpm install](https://pnpm.io/cli/install#--prefer-offline)。主机缓存卷要求 Drone 仓库设为 trusted，见 [Drone Host Volumes](https://docs.drone.io/pipeline/docker/syntax/volumes/host/)。每条流水线限制并发为 1，上传目录按应用名和构建编号隔离，三个应用可以分别发布。
 
 三个任务均按 lockfile 筛选安装本应用及其 workspace 依赖，各自只构建本应用及所需共享包：
 
 - nova-client 构建 contracts、Casdoor 和工作台前端，从已提交的 `apps/nova-server/openapi.json` 生成客户端，不构建或启动后端。
-- nova-server 仅安装服务端及 workspace 依赖，通过 `pnpm -r --filter '@nova/nova-server...' run build` 按依赖顺序统一构建。流水线只有构建打包、SCP、发布三步；构建打包步骤内完成配置中心拉取和产物预检，使用 `pnpm deploy` 打包 `dist`、`database`、迁移 CLI、Compose 和发布预检脚本。入口为 `dist/src/server.js`，与旧 nova 的 `dist/server.js` 不同。
+- nova-server 仅安装服务端及 workspace 依赖，通过 `pnpm -r --filter '@nova/nova-server...' run build` 按依赖顺序统一构建。流水线依次执行恢复缓存、构建打包、保存缓存、SCP 和发布；构建打包步骤内完成配置中心拉取和产物预检，使用 `pnpm deploy` 打包 `dist`、`database`、迁移 CLI、Compose 和发布预检脚本。入口为 `dist/src/server.js`，与旧 nova 的 `dist/server.js` 不同。
 - model-console 通过自身 prebuild 构建 contracts、Casdoor，并从已提交的管理端快照生成客户端。
 
 每个应用的构建、打包和 SSH 发布命令均直接写在自身 `.drone.yml` 中。两个前端直接打包 `dist`，后端打包独立运行目录；发布步骤解压、检查入口文件、备份并替换对应应用目录。前端发布不调用 Docker、拉取服务端配置或执行数据库迁移。契约有变化时，应在开发阶段更新相应 OpenAPI 快照并提交，再分别发布。

@@ -151,6 +151,7 @@ async function localEntries(
       reasons.push({ code: "out_of_scope", message: "本地技能未归属当前逻辑工作区" });
     reasons.push(
       ...evaluateSkillApplicability(version.requirements ?? DEFAULT_REQUIREMENTS, {
+        ...environment, hasResources: Boolean(version.resources?.length), skillId: `nova.${skill.slug}`,
         mode: environment.mode,
         hasWorkspace: environment.hasWorkspace,
         hostToolNames: environment.hostToolNames,
@@ -173,6 +174,7 @@ function localScopeNameKey(scope: "global" | "project", name: string): string {
 
 function builtinEntry(row: SkillRow, version: SkillVersionRow, environment: SkillEnvironment, runtimeId: string): SkillCatalogEntry {
   const reasons = evaluateSkillApplicability(version.requirements ?? DEFAULT_REQUIREMENTS, {
+    ...environment, hasResources: Boolean(version.resources?.length), skillId: runtimeId,
     mode: environment.mode,
     hasWorkspace: environment.hasWorkspace,
     hostToolNames: environment.hostToolNames,
@@ -209,6 +211,7 @@ function platformEntry(row: SkillRow, version: SkillVersionRow | undefined, envi
   if (row.disabled) reasons.push({ code: "disabled", message: "技能已停用，不能新选择" });
   reasons.push(
     ...evaluateSkillApplicability(base.requirements, {
+      ...environment, hasResources: Boolean(version?.resources?.length), skillId: `nova.${row.slug}`,
       mode: environment.mode,
       hasWorkspace: environment.hasWorkspace,
       hostToolNames: environment.hostToolNames,

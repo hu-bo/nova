@@ -1,4 +1,4 @@
-import { CHAT_AGENT_PROFILE, type Configuration, type SubmitInput } from "@nova/agent-ui-contracts";
+import { CHAT_AGENT_PROFILE, supportsExecutionMode, type Configuration, type SubmitInput } from "@nova/agent-ui-contracts";
 import { chatProfile } from "@nova/coding-harness";
 import { DomainError } from "../../shared/domain-error.js";
 import type { AcceptedAgentProfile } from "../skills/index.js";
@@ -20,6 +20,10 @@ export interface AcceptedExecution {
 export type PinnedExecution = { skill?: AcceptedSkill; agent?: AcceptedAgentProfile };
 
 export function validateAgentProfile(configuration: Configuration, mode: "chat" | "project", hasGoal: boolean) {
+  if (configuration.backendId === "opencode" && (
+    mode !== "project" || hasGoal || !supportsExecutionMode(configuration.backendId, configuration.mode) ||
+    configuration.remoteConnectionId || configuration.agentProfile || configuration.budget || configuration.reasoningEffort
+  )) throw new DomainError("CONFLICT", "OpenCode supports local project conversations in Build mode without Goal, Agent profiles or Nova budgets", { reason: "OPENCODE_CAPABILITY_UNAVAILABLE" });
   const profile = configuration.agentProfile;
   if (!profile) return;
   if (configuration.backendId !== "nova") throw new DomainError("VALIDATION_ERROR", "Agent profile version is unavailable");

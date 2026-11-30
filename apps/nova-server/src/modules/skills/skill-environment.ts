@@ -49,6 +49,8 @@ export async function resolveSkillEnvironment(
     conversationId?: string | undefined;
     projectId?: string | undefined;
     runnerId?: string | undefined;
+    backendId?: "nova" | "opencode" | undefined;
+    mode?: "plan" | "build" | "auto" | undefined;
   },
 ): Promise<SkillEnvironment> {
   const base: SkillEnvironment = {
@@ -88,8 +90,10 @@ export async function resolveSkillEnvironment(
     const hasWorkspace = Boolean(binding?.runnerId);
     return {
       ...base,
+      backendId: query.backendId ?? "nova",
+      mode: query.mode ?? "build",
       hasWorkspace,
-      hostToolNames: hostToolNames("build", hasWorkspace),
+      hostToolNames: query.backendId === "opencode" ? new Set() : hostToolNames(query.mode ?? "build", hasWorkspace),
       projectId: query.projectId,
       runnerRowId: binding?.runnerId ?? null,
       workspaceId: binding?.workspaceId ?? null,
@@ -121,9 +125,10 @@ function withConfiguration(
   const hasWorkspace = !isChat && Boolean(context.bindingRunnerId || context.workspaceId);
   return {
     ...base,
+    backendId: configuration.backendId,
     mode: configuration.mode ?? "build",
     hasWorkspace,
-    hostToolNames: hostToolNames(configuration.mode ?? "build", hasWorkspace),
+    hostToolNames: configuration.backendId === "opencode" ? new Set() : hostToolNames(configuration.mode ?? "build", hasWorkspace),
     specSession: context.specSession,
     projectId: context.projectId,
     runnerRowId: context.bindingRunnerId,

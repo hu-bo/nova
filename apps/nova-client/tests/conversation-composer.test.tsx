@@ -204,6 +204,27 @@ afterEach(() => {
   mocks.summary.mockReset();
 });
 describe('SSH filesystem selection', () => {
+  it('creates OpenCode projects with upstream models and the server skill admission context', async () => {
+    mocks.create.mockResolvedValue({ id: 'opencode' });
+    const draft = mount({ mode: 'project', projectId: 'project-1', binding: { id: 'binding', revision: 1, runnerId: 'runner-1', workspaceId: 'ws', canonicalCwd: '.', instructions: {} } });
+    act(() => { draft.result.current.changeBackend('opencode'); draft.result.current.setOpenCodeModel('provider/model'); });
+    await waitFor(() => expect(mocks.listSkills).toHaveBeenCalledWith(expect.objectContaining({ backendId: 'opencode', mode: 'build' })));
+    expect(draft.result.current.composer.allowFiles).toBe(false);
+    expect(draft.result.current.composer.agents).toEqual([]);
+    expect(draft.result.current.canStartSpec).toBe(false);
+    await act(async () => { await draft.result.current.submit(submission('Build it')); });
+    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ configuration: expect.objectContaining({ backendId: 'opencode', modelId: 'provider/model', mode: 'build' }) }));
+    await act(async () => { await draft.result.current.submit(submission('/plan unsafe mode')); });
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+  });
+  it('keeps the bound backend and permits the OpenCode default model', async () => {
+    mocks.append.mockResolvedValue({});
+    const draft = mount({ conversationId: 'existing', mode: 'project', binding: { id: 'binding', revision: 1, runnerId: 'runner', workspaceId: 'ws', canonicalCwd: '.', instructions: {} }, runtime: { backendId: 'opencode', modelId: null, mode: 'build' } });
+    act(() => draft.result.current.changeBackend('nova'));
+    expect(draft.result.current.backendId).toBe('opencode');
+    await act(async () => { await draft.result.current.submit(submission('Continue')); });
+    expect(mocks.append).toHaveBeenCalledWith(expect.objectContaining({ configuration: expect.objectContaining({ backendId: 'opencode', modelId: null }) }));
+  });
   it('leaves budgets unlimited by default and validates explicit optional limits', async () => {
     mocks.create.mockResolvedValue({ id: 'budgeted' });
     const draft = mount();

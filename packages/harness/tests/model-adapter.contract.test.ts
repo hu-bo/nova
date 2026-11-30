@@ -712,6 +712,68 @@ test("shared stream accepts terminal finish without DONE and rejects truncation,
     });
 });
 
+test("HTTP error detail preserves structured provider messages from JSON and SSE bodies", async (t) => {
+  const message = "Invalid parameter: max_completion_tokens.";
+  for (const scenario of [
+    {
+      name: "OpenAI JSON error envelope",
+      provider: "openai",
+      body: JSON.stringify({ error: { message, type: "invalid_request_error" } }),
+    },
+    {
+      name: "Qianwen JSON top-level message",
+      provider: "qianwen",
+      body: JSON.stringify({ code: "InvalidParameter", message }),
+    },
+    {
+      name: "OpenAI SSE error envelope",
+      provider: "openai",
+      body: frame({ error: { message, type: "invalid_request_error" } }),
+    },
+    {
+      name: "Qianwen SSE top-level message with CRLF and event name",
+      provider: "qianwen",
+      body: `: heartbeat\r\n\r\nevent: error\r\ndata: ${JSON.stringify({ code: "InvalidParameter", message })}\r\n\r\ndata: [DONE]\r\n\r\n`,
+    },
+    {
+      name: "Anthropic SSE error envelope",
+      provider: "anthropic",
+      body: frame({ type: "error", error: { type: "invalid_request_error", message } }),
+    },
+    {
+      name: "compatible SSE multiline data",
+      provider: "openai-compatible",
+      body: `data: {"error":\ndata: ${JSON.stringify({ message })}}\n\n`,
+    },
+    { name: "unstructured body", provider: "openai", body: "unstructured provider response", expected: "Bad Request" },
+    { name: "empty body", provider: "openai", body: "", expected: "Bad Request" },
+    {
+      name: "message normalization and display limit",
+      provider: "openai",
+      body: frame({ error: { message: `  ${message}\n${"x".repeat(2000)}  ` } }),
+      expected: `${message} ${"x".repeat(2000)}`.slice(0, 2000) + "…",
+    },
+  ] as const)
+    await t.test(scenario.name, async (t) => {
+      const entries: Record<string, unknown>[] = [];
+      const model = await adapter(t, scenario.provider, {
+        fetch: async () =>
+          new Response(scenario.body, {
+            status: 400,
+            statusText: "Bad Request",
+            headers: { "content-type": "text/event-stream;charset=utf-8" },
+          }),
+        logger: collectingLogger(entries),
+      });
+      await assert.rejects(consume(model), {
+        code: "MODEL_REQUEST_FAILED",
+        message: "Model request failed.",
+        detail: "expected" in scenario ? scenario.expected : message,
+      });
+      assert.ok(!JSON.stringify(entries).includes(message));
+    });
+});
+
 test("a transport failure before the response logs the connection reason, never the error text", async (t) => {
   const entries: Record<string, unknown>[] = [];
   const model = await adapter(

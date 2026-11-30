@@ -1,0 +1,343 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import {
+  applyEvent,
+  configurationSchema,
+  productEventSchema,
+  type InteractionResponse,
+  type Snapshot,
+} from "@nova/agent-ui-contracts";
+import { OpenCodeAcp } from "../src/modules/runs/opencode-acp.js";
+import { OpenCodeRuntime } from "../src/modules/runs/opencode-runtime.js";
+import { openCodeLocalDirectory } from "../src/modules/runs/opencode-local.js";
+import { openCodeStateSchema } from "../src/modules/runs/opencode-projection.js";
+import { validateAgentProfile } from "../src/modules/runs/agent-profile.js";
+import type { Checkpoint, RuntimeContext } from "../src/modules/runs/runtime-adapter.js";
+
+const fixture = fileURLToPath(new URL("./fixtures/opencode-acp.mjs", import.meta.url));
+test("OpenCode ACP: prompt fencing, two turns, permissions, loss recovery, cancellation and isolation", async (t) => {
+  const root = await mkdtemp(join(tmpdir(), "nova-acp-test-"));
+  const runnerId = randomUUID();
+  const binding = {
+    id: randomUUID(),
+    revision: 1,
+    runnerId,
+    workspaceId: "workspace",
+    canonicalCwd: ".",
+    instructions: {},
+  };
+  const previousMapping = process.env.NOVA_OPENCODE_WORKSPACES;
+  process.env.NOVA_OPENCODE_WORKSPACES = JSON.stringify([{ runnerId, workspaceId: "workspace", root }]);
+  t.after(async () => {
+    if (previousMapping === undefined) delete process.env.NOVA_OPENCODE_WORKSPACES;
+    else process.env.NOVA_OPENCODE_WORKSPACES = previousMapping;
+    await rm(root, { recursive: true, force: true });
+  });
+  const configuration = configurationSchema.parse({ backendId: "opencode", modelId: "mock/model" });
+  let checkpoint: Checkpoint;
+  let snapshot: Snapshot;
+  let revision = 0;
+  let consumed = 0;
+  const controller = new AbortController();
+  const claim = { id: "run-1", conversationId: "conversation", workerId: "worker", fence: 1 };
+  const context: RuntimeContext = {
+    runId: claim.id,
+    signal: controller.signal,
+    get checkpoint() {
+      return checkpoint;
+    },
+    commit: async (batch) => {
+      checkpoint = structuredClone(batch.checkpoint ?? checkpoint);
+      for (const event of batch.events ?? []) {
+        const next = structuredClone(event);
+        if (next.type === "message.started" || next.type === "message.committed") {
+          const prior = snapshot.messages.find((message) => message.id === next.payload.message.id);
+          next.payload.message.sequence = prior?.sequence ?? String(snapshot.messages.length + 1);
+        }
+        snapshot = applyEvent(
+          snapshot,
+          productEventSchema.parse({ ...next, sequence: String(BigInt(snapshot.cursor) + 1n) }),
+        );
+      }
+      consumed += batch.consumedInputIds?.length ?? 0;
+      checkpoint.reservedInputs = checkpoint.reservedInputs.filter(
+        (input) => !batch.consumedInputIds?.includes(input.id),
+      );
+      revision++;
+    },
+  };
+  function start(runId: string, inherit = false) {
+    const nativeState = inherit ? checkpoint.nativeState : { messages: [], runs: [] };
+    claim.id = runId;
+    context.runId = runId;
+    checkpoint = {
+      backendId: "opencode",
+      epoch: 1,
+      configuration,
+      nativeState,
+      executions: [],
+      interactions: [],
+      approvals: [],
+      reservedInputs: [{ id: "input-" + runId, messageId: randomUUID() }],
+    };
+    snapshot = {
+      conversation: {
+        id: "conversation",
+        mode: "project",
+        projectId: randomUUID(),
+        title: "test",
+        epoch: 1,
+        configuration,
+      },
+      cursor: "0",
+      messages: [],
+      beforeSequence: null,
+      run: null,
+      operations: [],
+      interactions: [],
+      pendingInputs: [],
+      plan: [],
+      goal: null,
+      capabilities: {
+        tools: true,
+        approval: true,
+        question: false,
+        steering: false,
+        resume: true,
+        compact: false,
+        images: false,
+        files: false,
+      },
+    };
+  }
+  let decision: "allow" | "deny" | "wait" | "hold" = "allow";
+  const dependencies: ConstructorParameters<typeof OpenCodeRuntime>[0] = {
+    prepared: { binding, conversation: { ownerUserId: "owner" }, run: { deadlineAt: new Date(Date.now() + 60000) } },
+    claim,
+    logger: { warn: () => undefined },
+    runnerReader: { readWorkspace: async () => ({ workspaceId: "workspace" }) },
+    repository: {
+      load: async () => ({ checkpoint: structuredClone(checkpoint), revision, projection: snapshot }),
+      interactionResponse: async (): Promise<InteractionResponse | undefined> => {
+        if (decision === "hold") return undefined;
+        if (decision === "wait") {
+          controller.abort("cancel");
+          return undefined;
+        }
+        return { kind: "approval", scope: "once", decision };
+      },
+    },
+  };
+  const runtime = (scenario = "normal") =>
+    new OpenCodeRuntime(
+      dependencies,
+      (cwd, notify, request) => new OpenCodeAcp(cwd, notify, request, process.execPath, [fixture, scenario]),
+    );
+  function command(text: string) {
+    return {
+      kind: "start" as const,
+      messageId: checkpoint.reservedInputs[0]!.messageId,
+      input: { mode: "next_run" as const, blocks: [{ id: "text", type: "text" as const, text }] },
+    };
+  }
+  await t.test("never writes a prompt when the durable submission marker fails", async () => {
+    start("uncommitted");
+    const adapter = runtime();
+    const commit = context.commit;
+    context.commit = async (batch) => {
+      if (batch.checkpoint?.submissionAttempted) throw new Error("Persistence unavailable");
+      await commit(batch);
+    };
+    try {
+      assert.deepEqual(await adapter.execute(command("Must not submit"), context), {
+        kind: "completed",
+        state: "failed",
+        reason: "PERSISTENCE_FAILED",
+      });
+      await assert.rejects(() => readFile(join(root, "submissions.jsonl")), { code: "ENOENT" });
+    } finally {
+      context.commit = commit;
+      await adapter.dispose();
+    }
+  });
+  await t.test("accepts once and uses the immutable skill body with assistant audience", async () => {
+    start("run-1");
+    checkpoint.execution = {
+      skill: {
+        id: "skill",
+        version: "1.0.0",
+        name: "skill",
+        source: "platform",
+        description: "test",
+        content: "PINNED_BODY",
+      },
+    };
+    const adapter = runtime();
+    try {
+      assert.equal((await adapter.execute(command("First"), context)).kind, "completed");
+    } finally {
+      await adapter.dispose();
+    }
+    assert.equal(consumed, 1);
+    assert.equal(snapshot.messages[0]?.role, "user");
+    assert.equal(snapshot.operations[0]?.state, "succeeded");
+    assert.equal(snapshot.interactions[0]?.allowedScopes?.length, 1);
+    assert.equal(await readFile(join(root, "effect.txt"), "utf8"), "once\n");
+    const sent = JSON.parse((await readFile(join(root, "submissions.jsonl"), "utf8")).trim());
+    assert.deepEqual(sent.prompt[1], { type: "text", text: "PINNED_BODY", annotations: { audience: ["assistant"] } });
+    assert.equal(openCodeStateSchema.parse(checkpoint.nativeState).usage?.inputTokens, 11);
+    assert.equal(snapshot.usage?.contextUsed, 15);
+  });
+  await t.test("loads the same session and denies without executing the tool", async () => {
+    start("run-2", true);
+    decision = "deny";
+    const adapter = runtime();
+    try {
+      await adapter.execute(command("Second"), context);
+    } finally {
+      await adapter.dispose();
+    }
+    assert.equal(consumed, 2);
+    assert.equal(openCodeStateSchema.parse(checkpoint.nativeState).sessionId, "session");
+    assert.equal(await readFile(join(root, "effect.txt"), "utf8"), "once\n");
+    assert.equal(snapshot.operations[0]?.state, "failed");
+    assert.equal(snapshot.messages.filter((message) => message.role === "user").length, 1);
+  });
+  await t.test("does not resubmit an input after the prompt response is lost", async () => {
+    start("run-3", true);
+    const adapter = runtime("drop");
+    try {
+      await assert.rejects(() => adapter.execute(command("Lost"), context), { code: "OPENCODE_DISCONNECTED" });
+    } finally {
+      await adapter.dispose();
+    }
+    assert.equal(checkpoint.submissionAttempted, true);
+    assert.equal(consumed, 2);
+    const submissions = await readFile(join(root, "submissions.jsonl"), "utf8");
+    const takeover = runtime();
+    try {
+      assert.deepEqual(await takeover.execute({ kind: "recover" }, context), {
+        kind: "completed",
+        state: "failed",
+        reason: "OPENCODE_RUN_INTERRUPTED",
+      });
+    } finally {
+      await takeover.dispose();
+    }
+    assert.equal(consumed, 3);
+    assert.equal(await readFile(join(root, "submissions.jsonl"), "utf8"), submissions);
+    const again = runtime();
+    try {
+      await again.execute({ kind: "recover" }, context);
+    } finally {
+      await again.dispose();
+    }
+    assert.equal(consumed, 3);
+  });
+  await t.test("checks process version, mode and workspace admission", async () => {
+    start("bad-version");
+    const adapter = runtime("wrong-version");
+    try {
+      await assert.rejects(() => adapter.execute(command("no"), context));
+    } finally {
+      await adapter.dispose();
+    }
+    for (const mode of ["plan", "auto"] as const)
+      assert.throws(() => validateAgentProfile({ ...configuration, mode }, "project", false));
+    assert.throws(() => validateAgentProfile(configuration, "chat", false));
+    assert.throws(() => validateAgentProfile(configuration, "project", true));
+    await assert.rejects(() => openCodeLocalDirectory({ ...binding, canonicalCwd: ".." }));
+    await assert.rejects(() => openCodeLocalDirectory({ ...binding, runnerId: randomUUID() }));
+  });
+  await t.test("cancels while waiting for permission and requires confirmation", async () => {
+    start("cancel", true);
+    decision = "wait";
+    const adapter = runtime();
+    try {
+      assert.deepEqual(await adapter.execute(command("Cancel"), context), { kind: "completed", state: "cancelled" });
+    } finally {
+      await adapter.dispose();
+    }
+    assert.equal(await adapter.cancel(claim.id, "cancel"), "cancel");
+    assert.equal(snapshot.interactions[0]?.state, "cancelled");
+  });
+  await t.test("deadline cancellation settles as timed_out", async () => {
+    start("timeout");
+    context.signal = AbortSignal.timeout(200);
+    decision = "hold";
+    const adapter = runtime();
+    try {
+      assert.deepEqual(await adapter.execute(command("Timeout"), context), {
+        kind: "completed",
+        state: "timed_out",
+        reason: "RUN_DEADLINE",
+      });
+    } finally {
+      await adapter.dispose();
+    }
+    assert.equal(snapshot.interactions[0]?.state, "cancelled");
+  });
+  await t.test("concurrent conversations execute in their own bound directories", async () => {
+    await Promise.all([mkdir(join(root, "a")), mkdir(join(root, "b"))]);
+    await Promise.all(
+      ["a", "b"].map(async (directory) => {
+        let ownCheckpoint: Checkpoint = {
+          backendId: "opencode",
+          epoch: 1,
+          configuration,
+          nativeState: {},
+          executions: [],
+          interactions: [],
+          approvals: [],
+          reservedInputs: [],
+        };
+        const ownContext: RuntimeContext = {
+          runId: directory,
+          signal: AbortSignal.timeout(5000),
+          get checkpoint() {
+            return ownCheckpoint;
+          },
+          commit: async (batch) => {
+            ownCheckpoint = structuredClone(batch.checkpoint ?? ownCheckpoint);
+          },
+        };
+        const adapter = new OpenCodeRuntime(
+          {
+            ...dependencies,
+            prepared: { ...dependencies.prepared, binding: { ...binding, canonicalCwd: directory } },
+            repository: {
+              load: async () => ({ checkpoint: ownCheckpoint, revision: 1, projection: null }),
+              interactionResponse: async () => ({ kind: "approval", decision: "allow", scope: "once" }),
+            },
+          },
+          (cwd, notify, request) => new OpenCodeAcp(cwd, notify, request, process.execPath, [fixture]),
+        );
+        try {
+          assert.deepEqual(
+            await adapter.execute(
+              {
+                kind: "start",
+                messageId: randomUUID(),
+                input: { mode: "next_run", blocks: [{ id: "text", type: "text", text: directory }] },
+              },
+              ownContext,
+            ),
+            { kind: "completed", state: "succeeded" },
+          );
+        } finally {
+          await adapter.dispose();
+        }
+        assert.equal(await readFile(join(root, directory, "effect.txt"), "utf8"), "once\n");
+        assert.equal(
+          openCodeStateSchema.parse(ownCheckpoint.nativeState).cwd,
+          await openCodeLocalDirectory({ ...binding, canonicalCwd: directory }),
+        );
+      }),
+    );
+  });
+});

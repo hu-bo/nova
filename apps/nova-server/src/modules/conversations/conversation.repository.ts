@@ -78,6 +78,8 @@ async function enqueue(
   };
   if (conversation.metadata.specId) normalized.configuration = { ...normalized.configuration, mode: "plan" };
   const currentProfile = conversation.metadata.configuration?.agentProfile;
+  if (normalized.configuration.backendId !== (conversation.metadata.configuration?.backendId ?? "nova"))
+    throw new DomainError("CONFLICT", "The conversation backend cannot change");
   if (fingerprint(normalized.configuration.agentProfile) !== fingerprint(currentProfile))
     throw new DomainError("CONFLICT", "Agent profiles cannot change within a conversation");
   validateAgentProfile(normalized.configuration, conversation.mode, Boolean(input.goal || conversation.metadata.goal));
@@ -384,6 +386,7 @@ export const conversationRepository = defineRepository(
         if (conversation.metadata.specId && mode !== "plan")
           throw new DomainError("CONFLICT", "Specification sessions use Plan mode", { reason: "SPEC_SESSION_RESTRICTED" });
         const configuration = configurationSchema.parse(conversation.metadata.configuration ?? {});
+        validateAgentProfile({ ...configuration, mode }, conversation.mode, Boolean(conversation.metadata.goal));
         if (configuration.agentProfile && mode !== "plan")
           throw new DomainError("CONFLICT", "Chat agents use Plan mode");
         if (configuration.mode === mode) return { mode };
@@ -485,11 +488,16 @@ export const conversationRepository = defineRepository(
           });
         if (current.runnerId === target.runnerId && current.workspaceId === target.workspaceId)
           return bindingSchema.parse(current);
+        if (conversation.metadata.configuration?.backendId === "opencode") {
+          if (conversation.activeRunId) throw new DomainError("CONFLICT", "Finish the OpenCode Run before rebinding");
+          conversation.contextEpoch++;
+          conversation.metadata = { ...conversation.metadata, latestCheckpointRunId: null };
+        }
         const next = { ...current, runnerId: target.runnerId, workspaceId: target.workspaceId };
         conversation.metadata = { ...conversation.metadata, binding: next };
         await tx
           .update(conversations)
-          .set({ metadata: conversation.metadata, updatedAt: new Date() })
+          .set({ metadata: conversation.metadata, contextEpoch: conversation.contextEpoch, updatedAt: new Date() })
           .where(eq(conversations.id, id));
         return bindingSchema.parse(next);
       },

@@ -213,7 +213,7 @@ export class RunRepository {
     const startInput = input
       ? { blocks: input.payload.blocks, mode: input.mode }
       : { blocks: [{ id: "text", type: "text" as const, text: "继续推进当前目标，复核完成标准。" }], mode: "next_run" as const };
-    const recoverRequested = Boolean(run.checkpoint.continuation || (run.checkpoint.outcome && !continueGoal));
+    const recoverRequested = Boolean(run.checkpoint.submissionAttempted || run.checkpoint.continuation || (run.checkpoint.outcome && !continueGoal));
     return {
       run,
       conversation,
@@ -617,7 +617,7 @@ export class RunRepository {
   }
   async commit(
     claim: RunClaim,
-    expectedRevision: number,
+    expectedRevision: number | null,
     checkpoint: Checkpoint,
     events: RuntimeEvent[] = [],
     consumedInputIds: string[] = [],
@@ -625,12 +625,20 @@ export class RunRepository {
     const tx = this.transactionContext();
 
     const { conversation, run } = await this.ownedClaim(tx, claim);
-    if (run.revision !== expectedRevision)
+    if (expectedRevision === null && checkpoint.backendId !== "opencode")
+      throw new DomainError("CONFLICT", "This backend requires an expected checkpoint revision");
+    if (expectedRevision !== null && run.revision !== expectedRevision)
       throw new DomainError("CONFLICT", "Checkpoint revision changed", { reason: "REVISION_CONFLICT" });
     if (checkpoint.backendId !== run.checkpoint?.backendId || checkpoint.epoch !== conversation.contextEpoch)
       throw new DomainError("CONFLICT", "Checkpoint backend or epoch changed");
     checkpoint = {
       ...checkpoint,
+      // A live ACP loop must not overwrite a reply committed by the API while streaming.
+      interactions: checkpoint.interactions.map((interaction) => {
+        if (checkpoint.backendId !== "opencode") return interaction;
+        const saved = run.checkpoint?.interactions.find((item) => item.id === interaction.id);
+        return saved?.response ? saved : interaction;
+      }),
       configuration: {
         ...checkpoint.configuration,
         mode: configurationSchema.parse(conversation.metadata.configuration ?? {}).mode,
@@ -979,6 +987,10 @@ export class RunRepository {
     });
     return input;
   }
+  async interactionResponse(claim: RunClaim, interactionId: string) {
+    const { run } = await this.ownedClaim(this.transactionContext(), claim);
+    return run.checkpoint?.interactions.find((interaction) => interaction.id === interactionId)?.response;
+  }
   async respond(
     runId: string,
     interactionId: string,
@@ -1111,7 +1123,7 @@ export class RunRepository {
     const tx = this.transactionContext();
 
     const { conversation, run } = await this.ownedClaim(tx, claim);
-    if (run.state === "cancelling") state = "cancelled";
+    if (run.state === "cancelling" && run.checkpoint?.backendId !== "opencode") state = "cancelled";
     if (run.checkpoint && ["cancelled", "timed_out", "failed"].includes(state)) {
       let reason: "cancel" | "timeout" | "error" = "error";
       if (state === "cancelled") reason = "cancel";
@@ -1562,6 +1574,10 @@ const draftMessageStates = {
 function runFailureCopy(reason: string): string {
   return (
     {
+      OPENCODE_RUN_INTERRUPTED: "OpenCode 执行连接已中断，历史已保存，本次输入不会自动重发。可以发送新消息继续原会话。",
+      OPENCODE_DISCONNECTED: "OpenCode 执行连接已断开，已保存收到的历史，部分工具结果可能未知。请检查工作区后继续。",
+      OPENCODE_CANCEL_UNCONFIRMED: "OpenCode 未确认本次取消，工具结果可能未知。请检查工作区后再继续。",
+      OPENCODE_TOOL_RESULT_UNKNOWN: "OpenCode 已结束，但部分工具结果无法确认。请检查工作区后再继续。",
       MODEL_RATE_LIMITED: "模型服务限流或额度不足，请检查配额或切换模型。",
       MODEL_AUTH_FAILED: "模型服务认证失败，请检查模型的 API 密钥和访问权限。",
       MODEL_REQUEST_FAILED: "模型请求失败，请检查模型配置或稍后重试。",

@@ -13,6 +13,7 @@ import { DomainError } from "../../shared/domain-error.js";
 import type { RunClaim } from "./run.repository.js";
 import { createRunService, type RunService } from "./run.service.js";
 import "./nova-runtime.js";
+import "./opencode-runtime.js";
 import { runtimeAdapters } from "./runtime-adapter.js";
 import type { InterruptionReason, RuntimeAdapter, RuntimeCommand } from "./runtime-adapter.js";
 export class ConversationExecutor {
@@ -27,6 +28,7 @@ export class ConversationExecutor {
       models: UserModelProfilesService;
       remotes: RemoteConnectionService;
       runners: RunnerConnections;
+      runnerReader: Pick<import("../runners/index.js").RunnerReader, "readWorkspace">;
       localResources: RunnerLocalResources;
       /** 产物服务（P1）：交付结算判定；未配置存储时不注入。 */
       artifacts?: ArtifactService | undefined;
@@ -91,7 +93,7 @@ export class ConversationExecutor {
     timer.unref();
     let adapter: RuntimeAdapter | undefined;
     try {
-      if (prepared.run.state === "cancelling") {
+      if (prepared.run.state === "cancelling" && !(prepared.configuration.backendId === "opencode" && prepared.run.checkpoint?.submissionAttempted)) {
         await this.repository.finish(claim, "cancelled");
         return;
       }
@@ -125,7 +127,7 @@ export class ConversationExecutor {
             const state = await this.repository.load(claim);
             await this.repository.commit(
               claim,
-              state.revision,
+              prepared.configuration.backendId === "opencode" ? null : state.revision,
               batch.checkpoint ?? state.checkpoint,
               batch.events,
               batch.consumedInputIds,

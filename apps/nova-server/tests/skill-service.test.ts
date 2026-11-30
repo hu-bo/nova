@@ -3,10 +3,32 @@ import test from "node:test";
 import type { SkillSelection } from "@nova/agent-ui-contracts";
 import { localEntryKey, SkillService } from "../src/modules/skills/skill.service.js";
 import { fakeDirectory, pinEnvironment, repository, skillFile, viewInput } from "./skill-fakes.js";
+import { listSkillCatalog } from "../src/modules/skills/skill-catalog.js";
 import type { LocalCatalogEntry, LocalCatalogView } from "../src/modules/skills/skill-directory.js";
 
 const globalAlphaKey = localEntryKey({ scope: "global", workspaceId: "", relativeDir: "", name: "alpha" });
 const globalBrokenKey = localEntryKey({ scope: "global", workspaceId: "", relativeDir: "", name: "broken" });
+
+test("OpenCode skill admission and catalog share text-only backend restrictions", async () => {
+  const repo = repository();
+  const directory = fakeDirectory(new Map());
+  const service = new SkillService(repo, directory, { storageConfigured: true });
+  const row = await service.createPlatform("owner-1", { body: skillFile("plain", "plain", "PINNED") });
+  await service.publish("owner-1", row.id, { expectedRevision: 1, version: "1.0.0" });
+  const environment = pinEnvironment({ backendId: "opencode", hostToolNames: new Set() });
+  const selected = { id: row.id, version: "1.0.0" };
+  const pinned = await service.pinForQueueing(selected, environment);
+  assert.match(pinned.content, /PINNED/);
+  const version = repo.versions.find((version) => version.skillId === row.id)!;
+  version.resources = [{ path: "scripts/run.sh", size: 4, sha256: "0".repeat(64) }];
+  await assert.rejects(() => service.pinForQueueing(selected, environment), { code: "CONFLICT" });
+  const catalog = await listSkillCatalog({ repository: repo, directory }, environment, { limit: 50 });
+  assert.equal(catalog.items.find((item) => item.id === row.id)?.applicability.status, "unavailable");
+  version.resources = null;
+  await assert.rejects(() => service.pinForQueueing(selected, { ...environment, mode: "plan" }), { code: "CONFLICT" });
+  await assert.rejects(() => service.pinForQueueing(selected, { ...environment, ownerUserId: "other" }), { code: "NOT_FOUND" });
+  await assert.rejects(() => service.pinForQueueing({ ...selected, version: "9.0.0" }, environment), { code: "NOT_FOUND" });
+});
 
 // ---------- P0-C2 平台草稿与版本管理 ----------
 

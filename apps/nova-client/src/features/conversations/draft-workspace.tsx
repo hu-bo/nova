@@ -2,6 +2,7 @@ import { ErrorNotice } from '@/components/error-notice';
 import { Button } from '@/components/ui/button';
 import { useClientConfig } from '@/features/models';
 import { useProjectBinding, useProjectQuery, useProjectsQuery } from '@/features/projects';
+import { useRunnersQuery } from '@/features/runners';
 import { useStartSpecMutation } from '@/features/specs';
 import { useEffect, useRef, useState } from 'react';
 import { usePreferences } from '@/features/settings';
@@ -89,13 +90,18 @@ export function DraftWorkspace({
         replace: true,
       }),
   });
-  const refreshRunnerSkills = useRefreshRunnerSkillsMutation();
+  const { mutateAsync: refreshRunnerSkills } = useRefreshRunnerSkillsMutation();
+  const { setSelectedSkill } = ctl;
+  const runners = useRunnersQuery();
   const [localScanAttempt, setLocalScanAttempt] = useState(0);
   const [localScanState, setLocalScanState] = useState<'pending' | 'ready' | 'stale' | 'error'>('pending');
   const [localScanError, setLocalScanError] = useState<string | null>(null);
   const [localSkillNotice, setLocalSkillNotice] = useState<string | null>(null);
-  const localScanPromise = useRef<{ key: string; promise: ReturnType<typeof refreshRunnerSkills.mutateAsync> } | null>(null);
+  const localScanPromise = useRef<{ key: string; promise: ReturnType<typeof refreshRunnerSkills> } | null>(null);
   const localScanRunnerId = mode === 'project' ? binding.data?.runnerId ?? null : initialRunnerId ?? null;
+  const supportsLocalResources = runners.data?.items
+    .find((runner) => runner.id === localScanRunnerId)
+    ?.capabilities.includes('local_resources');
   const localScanKey = localScanRunnerId
     ? [mode, projectId ?? '', localScanRunnerId, binding.data?.workspaceId ?? '', binding.data?.canonicalCwd ?? ''].join('|')
     : null;
@@ -109,10 +115,15 @@ export function DraftWorkspace({
       setLocalScanState('ready');
       return;
     }
+    if (runners.isPending) return;
+    if (!supportsLocalResources) {
+      setLocalScanState('ready');
+      return;
+    }
     const existing = localScanPromise.current;
     let promise = existing?.key === localScanKey ? existing.promise : undefined;
     if (!promise) {
-      promise = refreshRunnerSkills.mutateAsync({
+      promise = refreshRunnerSkills({
         runnerId: localScanRunnerId,
         body:
           mode === 'project' && binding.data?.workspaceId && binding.data.canonicalCwd
@@ -140,9 +151,9 @@ export function DraftWorkspace({
           });
           const refreshedSelection = catalog.items.find((item) => item.id === initialSkill.id);
           if (refreshedSelection?.source === 'runner-global' || refreshedSelection?.source === 'runner-project')
-            ctl.setSelectedSkill({ id: refreshedSelection.id, version: refreshedSelection.version });
+            setSelectedSkill({ id: refreshedSelection.id, version: refreshedSelection.version });
           else {
-            ctl.setSelectedSkill(null);
+            setSelectedSkill(null);
             setLocalSkillNotice('刷新后的本地目录中已没有该技能，已清除预选。');
           }
         }
@@ -165,7 +176,7 @@ export function DraftWorkspace({
     binding.data?.workspaceId,
     binding.error,
     binding.isPending,
-    ctl.setSelectedSkill,
+    setSelectedSkill,
     initialSkill,
     initialSkillSource,
     localScanAttempt,
@@ -173,7 +184,9 @@ export function DraftWorkspace({
     localScanRunnerId,
     mode,
     projectId,
-    refreshRunnerSkills.mutateAsync,
+    refreshRunnerSkills,
+    runners.isPending,
+    supportsLocalResources,
   ]);
   const { preferences } = usePreferences();
   const unbound = mode === 'project' && !binding.isPending && !binding.data && !binding.error;
@@ -317,6 +330,22 @@ export function DraftWorkspace({
             </label>
           )}
           <ComposerUploads controller={ctl} />
+          {mode === 'project' && !initialSpecMode && (
+            <label className="mb-3 flex items-center gap-3 text-xs text-slate-500">
+              执行后端
+              <select
+                aria-label="执行后端"
+                className="rounded-lg border bg-surface px-3 py-2 text-sm"
+                value={ctl.backendId}
+                disabled={ctl.sending}
+                onChange={(event) => ctl.changeBackend(event.target.value === 'opencode' ? 'opencode' : 'nova')}
+              >
+                <option value="nova">Nova</option>
+                <option value="opencode" disabled={!binding.data?.runnerId}>OpenCode</option>
+              </select>
+              {ctl.openCode && <span>使用执行机配置的模型与凭据</span>}
+            </label>
+          )}
           <div className="nova-chat">
             <Composer<Attachment>
               {...ctl.composer}
@@ -350,7 +379,7 @@ export function DraftWorkspace({
             </p>
           )}
           {ctl.chatAgent && <CareerCoachTasks onSelect={start} includeFinish={false} />}
-          {!ctl.chatAgent && (
+          {!ctl.chatAgent && !ctl.openCode && (
             <>
               <div
                 className="mx-auto mt-5 flex max-w-2xl flex-wrap justify-center gap-2"

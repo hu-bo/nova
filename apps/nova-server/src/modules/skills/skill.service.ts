@@ -66,6 +66,7 @@ export interface AcceptedSkill {
 
 /** 目录/入队解析所需的执行环境；由会话或页面参数决定，服务端裁决（不信任 URL 组合）。 */
 export type SkillEnvironment = {
+  backendId?: string;
   mode: "plan" | "build" | "auto";
   hasWorkspace: boolean;
   hostToolNames: ReadonlySet<string>;
@@ -204,9 +205,10 @@ export class SkillService {
     const hasWorkspace = !isChat && Boolean(input.binding?.runnerId);
     const mode = input.configuration.mode ?? "build";
     return {
+      backendId: input.configuration.backendId,
       mode,
       hasWorkspace,
-      hostToolNames: hostToolNames(mode, hasWorkspace),
+      hostToolNames: input.configuration.backendId === "opencode" ? new Set() : hostToolNames(mode, hasWorkspace),
       storageConfigured: this.host.storageConfigured,
       specSession: input.specSession,
       projectId: input.projectId,
@@ -740,7 +742,9 @@ export class SkillService {
       reasons.push({ code: "out_of_scope", message: "技能绑定了其它项目，当前会话不可用" });
     if (row.source === "runner-project" && (!row.projectId || row.projectId !== environment.projectId))
       reasons.push({ code: "out_of_scope", message: "本地技能未归属当前逻辑工作区" });
-    reasons.push(...evaluateSkillApplicability(version.requirements ?? DEFAULT_REQUIREMENTS, environment).reasons);
+    reasons.push(...evaluateSkillApplicability(version.requirements ?? DEFAULT_REQUIREMENTS, {
+      ...environment, hasResources: Boolean(version.resources?.length), skillId: `nova.${row.slug}`,
+    }).reasons);
     const injected = version.body.length + (environment.specSession ? specSkill.content.length : 0);
     if (injected > SKILL_CONTEXT_BUDGET_CHARACTERS)
       reasons.push({

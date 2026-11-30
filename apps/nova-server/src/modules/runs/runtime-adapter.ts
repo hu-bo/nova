@@ -27,8 +27,10 @@ export interface Checkpoint {
   };
   execution?: AcceptedExecution;
   nativeState: JsonValue;
+  /** Durable before an ACP prompt write. Recovery must not submit it again. */
+  submissionAttempted?: boolean;
   executions: ExecutionRecord[];
-  interactions: (Interaction & { response?: InteractionResponse; acceptedRevision?: number })[];
+  interactions: (Interaction & { response?: InteractionResponse; acceptedRevision?: number; acpRequest?: { id: string | number; allow: string; reject: string } })[];
   continuation?: JsonValue;
   approvals: string[];
   reservedInputs: { id: string; messageId: string }[];
@@ -71,6 +73,7 @@ export interface RuntimeDependencies {
   models: import("../model-config/index.js").UserModelProfilesService;
   remotes: import("../remotes/index.js").RemoteConnectionService;
   runners: import("../runners/index.js").RunnerConnections;
+  runnerReader: Pick<import("../runners/index.js").RunnerReader, "readWorkspace">;
   localResources: import("../runners/index.js").RunnerLocalResources;
   uploads: UploadStorage;
   logger: FastifyBaseLogger;

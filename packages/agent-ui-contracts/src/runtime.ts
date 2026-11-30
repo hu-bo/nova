@@ -82,5 +82,13 @@ export type ToolOperation = z.infer<typeof toolOperationSchema>;
 export type OutputTail = z.infer<typeof outputTailSchema>;
 export type Capabilities = z.infer<typeof capabilitiesSchema>;
 export type Usage = z.infer<typeof usageSchema>;
+/** ACP pilot: only capabilities whose permission boundary has been verified. */
+export const OPENCODE_CAPABILITIES: Capabilities = {
+  tools: true, approval: true, question: false, steering: false,
+  resume: true, compact: false, images: false, files: false,
+};
+export function supportsExecutionMode(backendId: string, mode: Configuration["mode"]): boolean {
+  return backendId !== "opencode" || mode === "build";
+}
 export const isActiveRun = (state: string | undefined) =>
   Boolean(state && ["queued", "running", "waiting", "paused", "cancelling"].includes(state));

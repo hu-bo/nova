@@ -10452,6 +10452,31 @@
             "schema": {
               "type": "string",
               "enum": [
+                "nova",
+                "opencode"
+              ]
+            },
+            "in": "query",
+            "name": "backendId",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "plan",
+                "build",
+                "auto"
+              ]
+            },
+            "in": "query",
+            "name": "mode",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
                 "builtin",
                 "platform",
                 "runner-global",

@@ -54,6 +54,8 @@ export class SpecService {
   }
 
   async create(projectId: string, ownerId: string, input: CreateSpecInput, key: string) {
+    if (input.configuration?.backendId === "opencode")
+      throw new DomainError("CONFLICT", "OpenCode Spec tools are not available", { reason: "OPENCODE_CAPABILITY_UNAVAILABLE" });
     return this.transaction(async (tx) => {
       const [project] = await tx.select().from(projects).where(and(eq(projects.id, projectId), eq(projects.ownerUserId, ownerId), isNull(projects.deletedAt))).for("update");
       if (!project) throw new DomainError("NOT_FOUND", "Project not found");
