@@ -202,7 +202,7 @@ export class SkillService {
     binding: { runnerId: string | null; workspaceId: string | null; canonicalCwd: string | null } | null;
   }): SkillEnvironment {
     const isChat = Boolean(input.configuration.agentProfile);
-    const hasWorkspace = !isChat && Boolean(input.binding?.runnerId);
+    const hasWorkspace = !isChat && Boolean(input.binding?.workspaceId);
     const mode = input.configuration.mode ?? "build";
     return {
       backendId: input.configuration.backendId,

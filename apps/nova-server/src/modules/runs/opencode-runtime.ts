@@ -76,6 +76,7 @@ type OpenCodeDependencies = {
   claim: RuntimeDependencies["claim"];
   repository: Pick<RuntimeDependencies["repository"], "load" | "interactionResponse">;
   runnerReader: RuntimeDependencies["runnerReader"];
+  remotes: Pick<RuntimeDependencies["remotes"], "execute" | "withCommand">;
   logger: Pick<RuntimeDependencies["logger"], "warn">;
 };
 
@@ -175,6 +176,34 @@ export class OpenCodeRuntime implements RuntimeAdapter {
     this.context = context;
     const { prepared } = this.deps;
     const binding = prepared.binding;
+    if (binding?.remoteConnectionId) {
+      const owner = prepared.conversation.ownerUserId;
+      const version = await this.deps.remotes.execute(
+        binding.remoteConnectionId,
+        owner,
+        binding.canonicalCwd,
+        "opencode",
+        ["--version"],
+        context.signal,
+        10000,
+      );
+      if (version.exitCode === 127) throw new AcpError("OPENCODE_NOT_INSTALLED");
+      if (
+        version.exitCode !== 0 ||
+        !openCodeVersionSchema.safeParse(version.stdout.trim().replace(/^opencode\s+v?/, "")).success
+      )
+        throw new AcpError("OPENCODE_VERSION_REQUIRED");
+      return this.deps.remotes.withCommand(
+        binding.remoteConnectionId,
+        owner,
+        binding.canonicalCwd,
+        "opencode",
+        ["acp"],
+        (channel, cwd) => this.executeSession(command, context, cwd, channel),
+        this.closing.signal,
+        Math.max(1, (prepared.run.deadlineAt?.getTime() ?? Date.now() + 30 * 60000) - Date.now()),
+      );
+    }
     const cwd = await openCodeLocalDirectory(binding);
     // The durable Runner registration supplies ownership even when API and Worker are separate processes.
     const runner = binding?.runnerId
@@ -185,6 +214,17 @@ export class OpenCodeRuntime implements RuntimeAdapter {
       : undefined;
     if (!runner || runner.workspaceId !== binding?.workspaceId) throw new AcpError("OPENCODE_WORKSPACE_CHANGED");
     if (!binding) throw new AcpError("OPENCODE_LOCAL_WORKSPACE_REQUIRED");
+    return this.executeSession(command, context, cwd);
+  }
+  private async executeSession(
+    command: RuntimeCommand,
+    context: RuntimeContext,
+    cwd: string,
+    channel?: import("ssh2").ClientChannel,
+  ): Promise<RuntimeOutcome> {
+    context.signal.throwIfAborted();
+    const binding = this.deps.prepared.binding;
+    if (!binding) throw new AcpError("OPENCODE_WORKSPACE_CHANGED");
     const bindingKey = `${binding.id}:${binding.revision}:${context.checkpoint.epoch}`;
     const existing = openCodeStateSchema.safeParse(context.checkpoint.nativeState);
     if (existing.success && (existing.data.cwd !== cwd || existing.data.bindingKey !== bindingKey))
@@ -193,7 +233,7 @@ export class OpenCodeRuntime implements RuntimeAdapter {
     let projector: OpenCodeProjection | undefined;
     let loading = true;
     this.channel = this.connect(
-      cwd,
+      channel ?? cwd,
       async (method, params) => {
         if (method !== "session/update") return;
         const frame = acpUpdateSchema.parse(params);

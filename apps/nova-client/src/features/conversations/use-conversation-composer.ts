@@ -21,6 +21,7 @@ import {
   CHAT_AGENT_PROFILE,
   supportsExecutionMode,
   executionBudgetSchema,
+  projectBackendId,
 } from '@nova/agent-ui-contracts';
 import {
   EXECUTION_MODES,
@@ -191,8 +192,7 @@ export function useConversationComposer(options: ConversationComposerOptions) {
     onClearContext,
   } = options;
   const { identity } = useIdentity();
-  const [draftBackendId, setDraftBackendId] = useState<'nova' | 'opencode'>('nova');
-  const backendId = runtime?.backendId ?? draftBackendId;
+  const backendId = mode === 'project' ? projectBackendId(binding) : (runtime?.backendId ?? 'nova');
   const openCode = backendId === 'opencode';
   const [openCodeModel, setOpenCodeModel] = useState(
     runtime?.backendId === 'opencode' ? (runtime.modelId ?? '') : '',
@@ -267,12 +267,13 @@ export function useConversationComposer(options: ConversationComposerOptions) {
   );
   const [storedOptions] = useState(() => optionStore.get());
   const [text, setText] = useState(() => readDraft(accountId, draftId));
-  const [executionMode, setExecutionMode] = useState<ExecutionMode>(() => {
+  const [storedExecutionMode, setExecutionMode] = useState<ExecutionMode>(() => {
     if (conversationId && runtime?.mode) return runtime.mode;
     const stored = storedOptions?.executionMode;
     if (stored && isExecutionMode(stored)) return stored;
     return runtime?.mode ?? 'build';
   });
+  const executionMode = openCode ? 'build' : storedExecutionMode;
   useEffect(() => {
     if (conversationId && runtime?.mode) setExecutionMode(runtime.mode);
   }, [conversationId, runtime?.mode]);
@@ -417,6 +418,7 @@ export function useConversationComposer(options: ConversationComposerOptions) {
 
   /** 本次提交携带的 Agent profile：本地选择优先；其次延续会话已有 profile；求职草稿兜底 chat 常量。 */
   function resolveAgentProfile(): AgentProfile | null {
+    if (openCode) return null;
     if (selectedAgent) return selectedAgent;
     if (runtime?.agentProfile) return runtime.agentProfile;
     if (options.careerCoach) return CHAT_AGENT_PROFILE;
@@ -492,8 +494,8 @@ export function useConversationComposer(options: ConversationComposerOptions) {
       return false;
     }
     let nextMode: ExecutionMode = options.specSession ? 'plan' : executionMode;
-    let startsGoal = !chatAgent && goalArmed;
-    let startsSpec = !chatAgent && !conversationId && specArmed;
+    let startsGoal = !openCode && !chatAgent && goalArmed;
+    let startsSpec = !openCode && !chatAgent && !conversationId && specArmed;
     const command = COMPOSER_COMMAND_PATTERN.exec(message);
     if (command) {
       const name = command[1]!;
@@ -893,15 +895,6 @@ export function useConversationComposer(options: ConversationComposerOptions) {
     openCode,
     openCodeModel,
     setOpenCodeModel,
-    changeBackend: (value: 'nova' | 'opencode') => {
-      if (conversationId) return;
-      setDraftBackendId(value);
-      setSelectedAgent(null);
-      setSelectedSkill(null);
-      setExecutionMode('build');
-      setSpecArmed(false);
-      setGoalArmed(false);
-    },
     chatAgent,
     selectedSkill,
     setSelectedSkill,

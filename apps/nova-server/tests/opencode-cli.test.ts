@@ -148,6 +148,10 @@ test(
       prepared: { binding, conversation: { ownerUserId: "owner" }, run: { deadlineAt: new Date(Date.now() + 90000) } },
       claim,
       runnerReader: { readWorkspace: async () => ({ workspaceId: "ws" }) },
+      remotes: {
+        execute: async () => { throw new Error("Unexpected SSH command"); },
+        withCommand: async () => { throw new Error("Unexpected SSH command"); },
+      },
       logger: { warn: () => undefined },
       repository: {
         load: async () => ({ checkpoint, revision: 1, projection: null }),

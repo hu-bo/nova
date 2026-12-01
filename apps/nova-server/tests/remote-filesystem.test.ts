@@ -3,8 +3,8 @@ import { createRunnerReader } from "../src/modules/runners/index.js";
 import { createScope } from "../src/shared/scope.js";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { Readable } from "node:stream";
-import { Client, type SFTPWrapper } from "ssh2";
+import { PassThrough, Readable } from "node:stream";
+import { Client, type ClientChannel, type SFTPWrapper } from "ssh2";
 import { createCredentialCipher } from "../src/shared/credential-cipher.js";
 import { RemoteConnectionService } from "../src/modules/remotes/remote.service.js";
 import type { RemoteRepository, RemoteConnectionRow } from "../src/modules/remotes/remote.repository.js";
@@ -147,6 +147,31 @@ test("SSH browsing and attachments can leave the configured work directory", asy
     get: async (id: string, owner: string) => (id === row.id && owner === "owner" ? row : undefined),
   } as RemoteRepository;
   const service = new RemoteConnectionService(repository, key);
+
+  await t.test("opens duplex commands in the verified directory and quotes arguments", async (subtest) => {
+    let command = "";
+    const channel = Object.assign(new PassThrough(), { stderr: new PassThrough() });
+    subtest.mock.method(
+      Client.prototype,
+      "exec",
+      (value: string, callback: (error: undefined, channel: ClientChannel) => void) => {
+        command = value;
+        callback(undefined, channel as ClientChannel);
+      },
+    );
+    const result = await service.withCommand(row.id, "owner", "/var/www", "opencode", ["a'b"], async (stream, cwd) => {
+      assert.equal(cwd, "/var/www");
+      stream.write("prompt\n");
+      assert.equal(stream.read().toString(), "prompt\n");
+      return "completed";
+    });
+    assert.equal(result, "completed");
+    assert.equal(command, "cd -- '/var/www' && exec 'opencode' 'a'\\''b'");
+    await assert.rejects(
+      service.withCommand(row.id, "another-user", "/var/www", "opencode", [], async () => ""),
+      { code: "NOT_FOUND" },
+    );
+  });
 
   await t.test("starts at / and allows navigating up from /home", async () => {
     const root = await service.files(row.id, "owner");

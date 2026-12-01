@@ -5,6 +5,48 @@ import { localEntryKey, SkillService } from "../src/modules/skills/skill.service
 import { fakeDirectory, pinEnvironment, repository, skillFile, viewInput } from "./skill-fakes.js";
 import { listSkillCatalog } from "../src/modules/skills/skill-catalog.js";
 import type { LocalCatalogEntry, LocalCatalogView } from "../src/modules/skills/skill-directory.js";
+import { resolveSkillEnvironment } from "../src/modules/skills/skill-environment.js";
+
+test("project skill environments derive the backend from the binding instead of query parameters", async () => {
+  const binding = {
+    id: "binding",
+    revision: 1,
+    runnerId: null,
+    remoteConnectionId: "remote",
+    workspaceId: "ssh:remote",
+    canonicalCwd: "/project",
+    instructions: {},
+  };
+  const deps = {
+    conversations: { readEnvironment: async () => undefined },
+    bindings: { get: async () => binding },
+    runnerReader: { readWorkspace: async () => undefined },
+    storageConfigured: false,
+  };
+  const ssh = await resolveSkillEnvironment(deps, "owner-1", { projectId: "project", backendId: "nova" });
+  assert.equal(ssh.backendId, "opencode");
+  assert.equal(ssh.hasWorkspace, true);
+  assert.equal(ssh.hostToolNames.size, 0);
+  const service = new SkillService(repository(), fakeDirectory(new Map()), { storageConfigured: false });
+  const conversation = service.conversationEnvironment({
+    ownerUserId: "owner-1",
+    projectId: "project",
+    specSession: false,
+    binding,
+    configuration: { backendId: "opencode", modelId: null, mode: "build" },
+  });
+  assert.equal(conversation.hasWorkspace, ssh.hasWorkspace);
+  const runner = await resolveSkillEnvironment(
+    {
+      ...deps,
+      bindings: { get: async () => ({ ...binding, runnerId: "runner", remoteConnectionId: null, workspaceId: "ws" }) },
+    },
+    "owner-1",
+    { projectId: "project", backendId: "opencode" },
+  );
+  assert.equal(runner.backendId, "nova");
+  assert.ok(runner.hostToolNames.has("bash"));
+});
 
 const globalAlphaKey = localEntryKey({ scope: "global", workspaceId: "", relativeDir: "", name: "alpha" });
 const globalBrokenKey = localEntryKey({ scope: "global", workspaceId: "", relativeDir: "", name: "broken" });

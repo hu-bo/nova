@@ -22,8 +22,8 @@ export type PinnedExecution = { skill?: AcceptedSkill; agent?: AcceptedAgentProf
 export function validateAgentProfile(configuration: Configuration, mode: "chat" | "project", hasGoal: boolean) {
   if (configuration.backendId === "opencode" && (
     mode !== "project" || hasGoal || !supportsExecutionMode(configuration.backendId, configuration.mode) ||
-    configuration.remoteConnectionId || configuration.agentProfile || configuration.budget || configuration.reasoningEffort
-  )) throw new DomainError("CONFLICT", "OpenCode supports local project conversations in Build mode without Goal, Agent profiles or Nova budgets", { reason: "OPENCODE_CAPABILITY_UNAVAILABLE" });
+    configuration.agentProfile || configuration.budget || configuration.reasoningEffort
+  )) throw new DomainError("CONFLICT", "OpenCode supports project conversations in Build mode without Goal, Agent profiles or Nova budgets", { reason: "OPENCODE_CAPABILITY_UNAVAILABLE" });
   const profile = configuration.agentProfile;
   if (!profile) return;
   if (configuration.backendId !== "nova") throw new DomainError("VALIDATION_ERROR", "Agent profile version is unavailable");

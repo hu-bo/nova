@@ -206,24 +206,92 @@ afterEach(() => {
 describe('SSH filesystem selection', () => {
   it('creates OpenCode projects with upstream models and the server skill admission context', async () => {
     mocks.create.mockResolvedValue({ id: 'opencode' });
-    const draft = mount({ mode: 'project', projectId: 'project-1', binding: { id: 'binding', revision: 1, runnerId: 'runner-1', workspaceId: 'ws', canonicalCwd: '.', instructions: {} } });
-    act(() => { draft.result.current.changeBackend('opencode'); draft.result.current.setOpenCodeModel('provider/model'); });
-    await waitFor(() => expect(mocks.listSkills).toHaveBeenCalledWith(expect.objectContaining({ backendId: 'opencode', mode: 'build' })));
+    const draft = mount({
+      mode: 'project',
+      projectId: 'project-1',
+      binding: {
+        id: 'binding',
+        revision: 1,
+        runnerId: null,
+        remoteConnectionId: 'remote-1',
+        workspaceId: 'ssh:remote-1',
+        canonicalCwd: '/project',
+        instructions: {},
+      },
+    });
+    act(() => draft.result.current.setOpenCodeModel('provider/model'));
+    await waitFor(() =>
+      expect(mocks.listSkills).toHaveBeenCalledWith(
+        expect.objectContaining({ backendId: 'opencode', mode: 'build' }),
+      ),
+    );
     expect(draft.result.current.composer.allowFiles).toBe(false);
     expect(draft.result.current.composer.agents).toEqual([]);
     expect(draft.result.current.canStartSpec).toBe(false);
-    await act(async () => { await draft.result.current.submit(submission('Build it')); });
-    expect(mocks.create).toHaveBeenCalledWith(expect.objectContaining({ configuration: expect.objectContaining({ backendId: 'opencode', modelId: 'provider/model', mode: 'build' }) }));
-    await act(async () => { await draft.result.current.submit(submission('/plan unsafe mode')); });
+    await act(async () => {
+      await draft.result.current.submit(submission('Build it'));
+    });
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        configuration: expect.objectContaining({
+          backendId: 'opencode',
+          modelId: 'provider/model',
+          mode: 'build',
+        }),
+      }),
+    );
+    await act(async () => {
+      await draft.result.current.submit(submission('/plan unsafe mode'));
+    });
     expect(mocks.create).toHaveBeenCalledTimes(1);
   });
   it('keeps the bound backend and permits the OpenCode default model', async () => {
     mocks.append.mockResolvedValue({});
-    const draft = mount({ conversationId: 'existing', mode: 'project', binding: { id: 'binding', revision: 1, runnerId: 'runner', workspaceId: 'ws', canonicalCwd: '.', instructions: {} }, runtime: { backendId: 'opencode', modelId: null, mode: 'build' } });
-    act(() => draft.result.current.changeBackend('nova'));
+    const draft = mount({
+      conversationId: 'existing',
+      mode: 'project',
+      binding: {
+        id: 'binding',
+        revision: 1,
+        runnerId: null,
+        remoteConnectionId: 'remote-1',
+        workspaceId: 'ssh:remote-1',
+        canonicalCwd: '/project',
+        instructions: {},
+      },
+      runtime: { backendId: 'opencode', modelId: null, mode: 'build' },
+    });
     expect(draft.result.current.backendId).toBe('opencode');
-    await act(async () => { await draft.result.current.submit(submission('Continue')); });
-    expect(mocks.append).toHaveBeenCalledWith(expect.objectContaining({ configuration: expect.objectContaining({ backendId: 'opencode', modelId: null }) }));
+    await act(async () => {
+      await draft.result.current.submit(submission('Continue'));
+    });
+    expect(mocks.append).toHaveBeenCalledWith(
+      expect.objectContaining({
+        configuration: expect.objectContaining({ backendId: 'opencode', modelId: null }),
+      }),
+    );
+  });
+  it('uses Nova for Runner projects', async () => {
+    mocks.create.mockResolvedValue({ id: 'nova' });
+    const draft = mount({
+      mode: 'project',
+      projectId: 'project-1',
+      binding: {
+        id: 'binding',
+        revision: 1,
+        runnerId: 'runner-1',
+        workspaceId: 'ws',
+        canonicalCwd: '.',
+        instructions: {},
+      },
+    });
+    expect(draft.result.current.backendId).toBe('nova');
+    await act(async () => {
+      await draft.result.current.submit(submission('Build it'));
+    });
+    expect(mocks.create).toHaveBeenCalledWith(
+      expect.objectContaining({ configuration: expect.objectContaining({ backendId: 'nova' }) }),
+    );
   });
   it('leaves budgets unlimited by default and validates explicit optional limits', async () => {
     mocks.create.mockResolvedValue({ id: 'budgeted' });
@@ -374,10 +442,12 @@ describe('SSH filesystem selection', () => {
   it('offers the skill catalog in project drafts and scopes the query to the project binding', async () => {
     const project = mount({ mode: 'project', projectId: 'project-1' });
     await waitFor(() => expect(project.result.current.composer.productSkills?.length).toBe(3));
-    expect(
-      mocks.listSkills.mock.calls.some(([params]) => params?.projectId === 'project-1'),
-    ).toBe(true);
-    expect(project.result.current.composer.skills?.some((skill) => skill.id === 'build')).toBe(true);
+    expect(mocks.listSkills.mock.calls.some(([params]) => params?.projectId === 'project-1')).toBe(
+      true,
+    );
+    expect(project.result.current.composer.skills?.some((skill) => skill.id === 'build')).toBe(
+      true,
+    );
   });
   it('displays server unavailability reasons and keeps the skill non-selectable', async () => {
     const draft = mount();
@@ -591,17 +661,8 @@ describe('SSH filesystem selection', () => {
 
   it('starts attachment browsing at / and submits files outside the configured directory', async () => {
     const { result } = mount({
-      mode: 'project',
-      projectId: 'project-1',
-      binding: {
-        id: 'binding-1',
-        revision: 1,
-        runnerId: null,
-        remoteConnectionId: 'remote-1',
-        workspaceId: 'ssh:remote-1',
-        canonicalCwd: '/var/www',
-        instructions: {},
-      },
+      mode: 'chat',
+      runtime: { backendId: 'nova', modelId: null, mode: 'build', remoteConnectionId: 'remote-1' },
     });
     await waitFor(() => expect(result.current.selectedRemote?.id).toBe('remote-1'));
     act(() => result.current.composer.onAttachmentButtonClick?.());

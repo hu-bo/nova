@@ -119,6 +119,7 @@ describe('new conversation local resource discovery', () => {
       mountDraft(mode);
 
       await screen.findByRole('textbox', { name: '消息' });
+      expect(screen.queryByLabelText('执行后端')).toBeNull();
       expect(mocks.listRunners).toHaveBeenCalled();
       expect(mocks.refreshRunnerResources).not.toHaveBeenCalled();
       expect(screen.queryByRole('alert')).toBeNull();

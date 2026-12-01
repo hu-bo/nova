@@ -9,6 +9,9 @@ import { Pool } from "pg";
 import { configurationSchema } from "@nova/agent-ui-contracts";
 import { createDatabase, projects } from "../database/index.js";
 import { createConversationRepository } from "../src/modules/conversations/conversation.repository.js";
+import { ConversationService } from "../src/modules/conversations/conversation.service.js";
+import { SkillService } from "../src/modules/skills/index.js";
+import { fakeDirectory, repository as skillRepository } from "./skill-fakes.js";
 import { createRunService } from "../src/modules/runs/run.service.js";
 import type { Checkpoint } from "../src/modules/runs/runtime-adapter.js";
 import { createScope } from "../src/shared/scope.js";
@@ -47,9 +50,10 @@ test("ACP database transactions fence submission, replies, consumption and recov
         binding: {
           id: randomUUID(),
           revision: 1,
-          runnerId: randomUUID(),
-          workspaceId: "ws",
-          canonicalCwd: ".",
+          runnerId: null,
+          remoteConnectionId: randomUUID(),
+          workspaceId: "ssh:test",
+          canonicalCwd: "/project",
           instructions: {},
         },
       },
@@ -149,4 +153,130 @@ test("ACP database transactions fence submission, replies, consumption and recov
   assert.equal(view.run?.state, "failed");
   assert.equal(view.messages.filter((message) => message.role === "user").length, 1);
   assert.equal(view.pendingInputs.length, 0);
+
+  await t.test("missing OpenCode on SSH persists an ordinary assistant error message", async () => {
+    const remoteConnectionId = randomUUID();
+    const binding = {
+      id: randomUUID(),
+      revision: 1,
+      runnerId: null,
+      remoteConnectionId,
+      workspaceId: `ssh:${remoteConnectionId}`,
+      canonicalCwd: "/project",
+      instructions: {},
+    };
+    let modelValidations = 0;
+    const dependencies = {
+      repository: conversations,
+      bindings: { get: async () => binding },
+      models: {
+        validateSelection: async () => {
+          modelValidations++;
+        },
+      },
+      remotes: {
+        getEnvironment: async () => ({
+          id: remoteConnectionId,
+          name: "SSH",
+          rootPath: "/project",
+          workspaceId: binding.workspaceId,
+        }),
+      },
+      skills: new SkillService(skillRepository(), fakeDirectory(new Map()), { storageConfigured: false }),
+      runnerConnections: { isOnline: () => false },
+      runnerReader: { readWorkspace: async () => undefined },
+    };
+    const service = new ConversationService(conversations, createScope(db).serviceTransaction(dependencies));
+    const missing = await service.create(
+      {
+        mode: "project",
+        title: "SSH",
+        projectId: project.id,
+        configuration: configurationSchema.parse({ backendId: "nova" }),
+        initialInput: { blocks: [{ id: "text", type: "text", text: "hello SSH" }] },
+      },
+      "1",
+    );
+    assert.equal(missing.configuration.backendId, "opencode");
+    assert.equal(modelValidations, 0);
+    await assert.rejects(
+      service.appendPendingInput({
+        conversationId: missing.id,
+        ownerUserId: "1",
+        mode: "next_run",
+        blocks: [{ id: "text", type: "text", text: "switch backend" }],
+        configuration: configurationSchema.parse({ backendId: "nova" }),
+      }),
+      { code: "CONFLICT" },
+    );
+    const prepared = await worker.prepare(missing.id, "worker-1");
+    assert.ok(prepared);
+    await worker.finish(
+      { id: prepared.run.id, conversationId: missing.id, workerId: "worker-1", fence: prepared.run.fence },
+      "failed",
+      "OPENCODE_NOT_INSTALLED",
+    );
+    const snapshot = await transaction(({ conversations }) => conversations.snapshot(missing.id, "1"), {
+      isolationLevel: "repeatable read",
+      accessMode: "read only",
+    });
+    assert.equal(snapshot.pendingInputs.length, 0);
+    assert.ok(snapshot.messages.some((message) => message.role === "user"));
+    const assistant = snapshot.messages.find((message) => message.role === "assistant");
+    assert.equal(assistant?.state, "failed");
+    assert.deepEqual(assistant?.blocks, [
+      {
+        id: "error",
+        type: "error",
+        error: {
+          code: "OPENCODE_NOT_INSTALLED",
+          message: "SSH 已连接，但远程环境尚未安装 OpenCode。请安装 OpenCode 后重新发送消息。",
+        },
+      },
+    ]);
+    const runnerService = new ConversationService(
+      conversations,
+      createScope(db).serviceTransaction({
+        ...dependencies,
+        bindings: {
+          get: async () => ({
+            ...binding,
+            runnerId: randomUUID(),
+            remoteConnectionId: null,
+            workspaceId: "runner",
+            canonicalCwd: ".",
+          }),
+        },
+      }),
+    );
+    const runner = await runnerService.create(
+      {
+        mode: "project",
+        projectId: project.id,
+        configuration,
+      },
+      "1",
+    );
+    assert.equal(runner.configuration.backendId, "nova");
+    assert.equal(modelValidations, 1);
+
+    const legacy = await transaction(({ conversations }) =>
+      conversations.create({
+        ownerUserId: "1",
+        mode: "project",
+        projectId: project.id,
+        title: "Legacy SSH",
+        metadata: { binding, configuration: configurationSchema.parse({ backendId: "nova", mode: "plan" }) },
+      }),
+    );
+    await service.appendPendingInput({
+      conversationId: legacy.id,
+      ownerUserId: "1",
+      mode: "next_run",
+      blocks: [{ id: "text", type: "text", text: "continue" }],
+    });
+    const migrated = await worker.prepare(legacy.id, "worker-1");
+    assert.equal(migrated?.configuration.backendId, "opencode");
+    assert.equal(migrated?.configuration.mode, "build");
+  });
 });

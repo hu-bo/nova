@@ -82,6 +82,11 @@ export type ToolOperation = z.infer<typeof toolOperationSchema>;
 export type OutputTail = z.infer<typeof outputTailSchema>;
 export type Capabilities = z.infer<typeof capabilitiesSchema>;
 export type Usage = z.infer<typeof usageSchema>;
+export function projectBackendId(
+  binding: { remoteConnectionId?: string | null | undefined } | null,
+): "nova" | "opencode" {
+  return binding?.remoteConnectionId ? "opencode" : "nova";
+}
 /** ACP pilot: only capabilities whose permission boundary has been verified. */
 export const OPENCODE_CAPABILITIES: Capabilities = {
   tools: true, approval: true, question: false, steering: false,

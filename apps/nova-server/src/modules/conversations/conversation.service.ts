@@ -1,4 +1,11 @@
-import { configurationSchema, type Attachment, type InputBlock, type Configuration, type Message } from "@nova/agent-ui-contracts";
+import {
+  configurationSchema,
+  projectBackendId,
+  type Attachment,
+  type InputBlock,
+  type Configuration,
+  type Message,
+} from "@nova/agent-ui-contracts";
 import { DomainError } from "../../shared/domain-error.js";
 import { disabledUploadStorage, type UploadStorage } from "../attachments/index.js";
 import type { ProjectBindingService } from "../projects/index.js";
@@ -11,7 +18,7 @@ import type { SkillService, AgentProfileReference, SkillEnvironment } from "../s
 import type { PinnedExecution } from "../runs/index.js";
 import { conversationSnapshotSchema, type CreateConversationInput } from "./conversation.schema.js";
 import { conversationView } from "../runs/index.js";
-import { runtimeAdapters, validateAgentProfile, openCodeLocalDirectory, verifyOpenCodeVersion } from "../runs/index.js";
+import { runtimeAdapters, validateAgentProfile } from "../runs/index.js";
 import type { ArtifactService } from "../artifacts/index.js";
 type ConversationDependencies = {
   repository: ConversationRepository;
@@ -32,14 +39,17 @@ export class ConversationService {
     private readonly uploads: UploadStorage = disabledUploadStorage(),
   ) {}
   async create(input: CreateConversationInput, owner: string, key?: string) {
-    return this.transaction(async ({ repository, bindings, models, remotes, skills, runnerReader }) => {
+    return this.transaction(async ({ repository, bindings, models, remotes, skills }) => {
+      const binding = input.mode === "project" && input.projectId ? await bindings.get(input.projectId, owner) : null;
       const configuration = configurationSchema.parse(input.configuration ?? {});
+      if (input.mode === "project") {
+        configuration.backendId = projectBackendId(binding);
+        configuration.remoteConnectionId = binding?.remoteConnectionId ?? undefined;
+      }
       validateAgentProfile(configuration, input.mode, Boolean(input.goal));
       await this.validateConfiguration(configuration, owner, models, remotes);
-      const binding = input.mode === "project" && input.projectId ? await bindings.get(input.projectId, owner) : null;
-      await this.validateOpenCodeWorkspace(configuration, binding, owner, runnerReader);
       if (input.mode === "project" && !binding)
-        throw new DomainError("CONFLICT", "Bind a Runner before creating a project conversation", {
+        throw new DomainError("CONFLICT", "Bind an execution environment before creating a project conversation", {
           reason: "RUNNER_BINDING_REQUIRED",
         });
       if (input.initialInput)
@@ -124,18 +134,32 @@ export class ConversationService {
     return { ...page, items: await Promise.all(page.items.map((message) => this.publicMessage(message, owner))) };
   }
   async appendPendingInput(input: Parameters<ConversationRepository["enqueue"]>[0]) {
-    return this.transaction(async ({ repository, bindings, models, remotes, skills, runnerReader }) => {
+    return this.transaction(async ({ repository, models, remotes, skills }) => {
       const conversation = await repository.findById({
         id: input.conversationId,
         ownerUserId: input.ownerUserId,
       });
       if (!conversation) throw new DomainError("NOT_FOUND", "Conversation not found");
-      const configuration = input.configuration ?? configurationSchema.parse(conversation.metadata.configuration ?? {});
+      let configuration = input.configuration ?? configurationSchema.parse(conversation.metadata.configuration ?? {});
       const backendId = conversation.metadata.configuration?.backendId ?? "nova";
-      if (configuration.backendId !== backendId)
+      const boundBackend =
+        conversation.mode === "project" ? projectBackendId(conversation.metadata.binding ?? null) : backendId;
+      if (!input.configuration && configuration.backendId !== boundBackend)
+        configuration = configurationSchema.parse({
+          backendId: boundBackend,
+          remoteConnectionId: conversation.metadata.binding?.remoteConnectionId ?? undefined,
+        });
+      if (conversation.mode !== "project" && configuration.backendId !== backendId)
         throw new DomainError("CONFLICT", "The conversation backend cannot change");
+      if (conversation.mode === "project" && configuration.backendId !== boundBackend)
+        throw new DomainError("CONFLICT", "The backend must match the project execution environment");
+      if (
+        conversation.mode === "project" &&
+        configuration.remoteConnectionId &&
+        configuration.remoteConnectionId !== conversation.metadata.binding?.remoteConnectionId
+      )
+        throw new DomainError("CONFLICT", "The SSH connection must match the project execution environment");
       validateAgentProfile(configuration, conversation.mode, Boolean(input.goal || conversation.metadata.goal));
-      await this.validateOpenCodeWorkspace(configuration, conversation.metadata.binding ?? null, input.ownerUserId, runnerReader);
       if (input.mode === "steer" && !runtimeAdapters.get(configuration.backendId)?.capabilities.steering)
         throw new DomainError("CONFLICT", "Steering is not supported by this backend");
       await this.validateConfiguration(configuration, input.ownerUserId, models, remotes);
@@ -161,7 +185,7 @@ export class ConversationService {
           ? { localSkillVersionIds: conversation.metadata.localSkillCatalog.versionIds }
           : {}),
       });
-      return repository.enqueue(input, pinned);
+      return repository.enqueue({ ...input, configuration }, pinned);
     });
   }
   /**
@@ -238,17 +262,6 @@ export class ConversationService {
     if (configuration.backendId === "nova")
       await models.validateSelection(configuration.modelId, owner, configuration.reasoningEffort ?? null);
     if (configuration.remoteConnectionId) await remotes.getEnvironment(configuration.remoteConnectionId, owner);
-  }
-  private async validateOpenCodeWorkspace(
-    configuration: Configuration, binding: Awaited<ReturnType<ProjectBindingService["get"]>>,
-    owner: string, reader: ConversationDependencies["runnerReader"],
-  ) {
-    if (configuration.backendId !== "opencode") return;
-    const cwd = await openCodeLocalDirectory(binding);
-    const runner = binding?.runnerId ? await reader.readWorkspace({ id: binding.runnerId, ownerUserId: owner }) : undefined;
-    if (!runner || runner.workspaceId !== binding?.workspaceId)
-      throw new DomainError("FORBIDDEN", "Project workspace is unavailable");
-    await verifyOpenCodeVersion(cwd);
   }
   private async validateBlocks(
     blocks: InputBlock[],

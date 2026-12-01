@@ -1,5 +1,7 @@
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
+import type { Readable, Writable } from "node:stream";
+import type { ClientChannel } from "ssh2";
 import { z } from "zod";
 import { jsonValueSchema, type JsonValue } from "@nova/agent-ui-contracts";
 import { openCodeExecutable } from "./opencode-local.js";
@@ -22,7 +24,10 @@ export class AcpError extends Error {
 
 /** One process owns one channel. Requests are dispatched independently so permission waits cannot block cancel. */
 export class OpenCodeAcp {
-  private readonly child: ChildProcessWithoutNullStreams;
+  private readonly child?: ChildProcessWithoutNullStreams;
+  private readonly remote?: ClientChannel;
+  private readonly input: Writable;
+  private readonly output: Readable;
   private readonly pending = new Map<
     number,
     { resolve(value: JsonValue): void; reject(error: Error): void; timer?: NodeJS.Timeout }
@@ -36,30 +41,47 @@ export class OpenCodeAcp {
   private queuedNotifications = 0;
   private readonly inboundRequests = new Set<AcpRequestId>();
   constructor(
-    cwd: string,
+    cwd: string | ClientChannel,
     private readonly onNotification: (method: string, params: JsonValue) => Promise<void>,
     private readonly onRequest: (id: AcpRequestId, method: string, params: JsonValue) => Promise<JsonValue>,
     command = openCodeExecutable(),
     args = ["acp"],
   ) {
-    this.child = spawn(command, args, {
-      cwd,
-      windowsHide: true,
-      stdio: "pipe",
-      detached: process.platform !== "win32",
-    });
+    let processStream: ChildProcessWithoutNullStreams | ClientChannel;
+    let stderr: Readable;
+    if (typeof cwd === "string") {
+      this.child = spawn(command, args, {
+        cwd,
+        windowsHide: true,
+        stdio: "pipe",
+        detached: process.platform !== "win32",
+      });
+      processStream = this.child;
+      this.input = this.child.stdin;
+      this.output = this.child.stdout;
+      stderr = this.child.stderr;
+    } else {
+      this.remote = cwd;
+      processStream = cwd;
+      this.input = cwd;
+      this.output = cwd;
+      stderr = cwd.stderr;
+      cwd.once("exit", (code: number | null) => {
+        if (code === 127) this.fail(new AcpError("OPENCODE_NOT_INSTALLED"));
+      });
+    }
     this.exited = new Promise((resolve) => {
-      this.child.once("close", () => {
+      processStream.once("close", () => {
         this.fail(new AcpError("OPENCODE_DISCONNECTED"));
         resolve();
       });
     });
-    this.child.on("error", () => this.fail(new AcpError("OPENCODE_START_FAILED")));
-    this.child.stdin.on("error", () => this.fail(new AcpError("OPENCODE_DISCONNECTED")));
-    this.child.stderr.on("data", (chunk: Buffer) => {
+    processStream.on("error", () => this.fail(new AcpError("OPENCODE_START_FAILED")));
+    this.input.on("error", () => this.fail(new AcpError("OPENCODE_DISCONNECTED")));
+    stderr.on("data", (chunk: Buffer) => {
       this.stderr = (this.stderr + chunk.toString("utf8")).slice(-16000);
     });
-    this.child.stdout.on("data", (chunk: Buffer) => {
+    this.output.on("data", (chunk: Buffer) => {
       try {
         this.buffer += this.decoder.write(chunk);
         if (Buffer.byteLength(this.buffer) > 8 * 1024 * 1024) throw new AcpError("ACP_FRAME_TOO_LARGE");
@@ -85,7 +107,7 @@ export class OpenCodeAcp {
       request.reject(error);
     }
     this.pending.clear();
-    this.child.stdin.end();
+    this.input.end();
   }
   private receive(value: unknown) {
     const frame = frameSchema.parse(value);
@@ -103,13 +125,13 @@ export class OpenCodeAcp {
           .catch(() => undefined);
       } else {
         if (++this.queuedNotifications > 4096) throw new AcpError("ACP_UPDATE_QUEUE_LIMIT");
-        if (this.queuedNotifications >= 64) this.child.stdout.pause();
+        if (this.queuedNotifications >= 64) this.output.pause();
         void this.onNotification(frame.method, frame.params ?? null)
           .catch((error: unknown) => {
             this.fail(error instanceof Error ? error : new AcpError("ACP_UPDATE_FAILED"));
           })
           .finally(() => {
-            if (--this.queuedNotifications < 64) this.child.stdout.resume();
+            if (--this.queuedNotifications < 64) this.output.resume();
           });
       }
       return;
@@ -125,7 +147,7 @@ export class OpenCodeAcp {
   }
   private write(value: JsonValue) {
     if (this.failure) throw this.failure;
-    this.child.stdin.write(JSON.stringify(value) + "\n");
+    this.input.write(JSON.stringify(value) + "\n");
   }
   request(method: string, params: JsonValue, timeoutMs = 15000): Promise<JsonValue> {
     if (this.failure) return Promise.reject(this.failure);
@@ -148,19 +170,24 @@ export class OpenCodeAcp {
     this.write({ jsonrpc: "2.0", method, params });
   }
   async close() {
-    this.child.stdin.end();
+    this.input.end();
     const timer = setTimeout(() => {
-      const pid = this.child.pid;
+      if (this.remote) {
+        this.remote.close();
+        return;
+      }
+      const child = this.child;
+      const pid = child?.pid;
       if (!pid) return;
       if (process.platform === "win32") {
         execFile("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true, timeout: 5000 }, () =>
-          this.child.kill(),
+          child.kill(),
         );
       } else {
         try {
           process.kill(-pid, "SIGKILL");
         } catch {
-          this.child.kill("SIGKILL");
+          child.kill("SIGKILL");
         }
       }
     }, 3000);

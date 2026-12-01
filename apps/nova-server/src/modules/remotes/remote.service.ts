@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import type { ClientChannel } from "ssh2";
 import { DomainError } from "../../shared/domain-error.js";
 import { createCredentialCipher } from "../../shared/credential-cipher.js";
 import type { RemoteRepository, RemoteConnectionRow } from "./remote.repository.js";
@@ -148,6 +149,36 @@ export class RemoteConnectionService {
       signal,
     );
   }
+  async withCommand<T>(
+    id: string,
+    owner: string,
+    cwd: string,
+    executable: string,
+    args: string[],
+    operation: (channel: ClientChannel, canonicalCwd: string) => Promise<T>,
+    signal?: AbortSignal,
+    timeoutMs = 120_000,
+  ): Promise<T> {
+    const row = await this.requireVerified(id, owner);
+    const listing = await this.files(id, owner, cwd);
+    const quote = (value: string) => "'" + value.replace(/'/g, "'\\''") + "'";
+    const command = "cd -- " + quote(listing.path) + " && exec " + [executable, ...args].map(quote).join(" ");
+    return withSsh(
+      this.credentials(row),
+      (client) =>
+        new Promise<T>((resolve, reject) => {
+          client.exec(command, (error, channel) => {
+            if (error) {
+              reject(new DomainError("CONFLICT", "Could not start the remote command"));
+              return;
+            }
+            void operation(channel, listing.path).then(resolve, reject);
+          });
+        }),
+      signal,
+      timeoutMs,
+    );
+  }
   async execute(
     id: string,
     owner: string,
@@ -157,43 +188,37 @@ export class RemoteConnectionService {
     signal?: AbortSignal,
     timeoutMs = 120_000,
   ) {
-    const row = await this.requireVerified(id, owner);
-    const listing = await this.files(id, owner, cwd);
-    const quote = (value: string) => "'" + value.replace(/'/g, "'\\''") + "'";
-    const command = "cd -- " + quote(listing.path) + " && " + [executable, ...args].map(quote).join(" ");
     let dispatched = false;
     let stdout = "";
     let stderr = "";
     let truncated = false;
-    return withSsh(
-      this.credentials(row),
-      (client) =>
+    return this.withCommand(
+      id,
+      owner,
+      cwd,
+      executable,
+      args,
+      (channel) =>
         new Promise<{ exitCode: number; stdout: string; stderr: string; truncated: boolean }>((resolve, reject) => {
-          client.exec(command, (error, channel) => {
-            if (error) {
-              reject(new DomainError("CONFLICT", "Could not start the remote command"));
-              return;
+          dispatched = true;
+          const append = (previous: string, data: Buffer) => {
+            const full = previous + data.toString("utf8");
+            if (Buffer.byteLength(full) > 65536) {
+              truncated = true;
+              return Buffer.from(full).subarray(0, 65536).toString("utf8");
             }
-            dispatched = true;
-            const append = (previous: string, data: Buffer) => {
-              const full = previous + data.toString("utf8");
-              if (Buffer.byteLength(full) > 65536) {
-                truncated = true;
-                return Buffer.from(full).subarray(0, 65536).toString("utf8");
-              }
-              return full;
-            };
-            channel.on("data", (chunk: Buffer) => {
-              stdout = append(stdout, chunk);
-            });
-            channel.stderr.on("data", (chunk: Buffer) => {
-              stderr = append(stderr, chunk);
-            });
-            channel.once("error", (error: Error) => reject(error));
-            channel.once("close", (code: number | undefined) => {
-              if (code === undefined) reject(new Error("Remote command closed without an exit status"));
-              else resolve({ exitCode: code, stdout, stderr, truncated });
-            });
+            return full;
+          };
+          channel.on("data", (chunk: Buffer) => {
+            stdout = append(stdout, chunk);
+          });
+          channel.stderr.on("data", (chunk: Buffer) => {
+            stderr = append(stderr, chunk);
+          });
+          channel.once("error", (error: Error) => reject(error));
+          channel.once("close", (code: number | undefined) => {
+            if (code === undefined) reject(new Error("Remote command closed without an exit status"));
+            else resolve({ exitCode: code, stdout, stderr, truncated });
           });
         }),
       signal,

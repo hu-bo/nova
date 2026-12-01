@@ -330,22 +330,6 @@ export function DraftWorkspace({
             </label>
           )}
           <ComposerUploads controller={ctl} />
-          {mode === 'project' && !initialSpecMode && (
-            <label className="mb-3 flex items-center gap-3 text-xs text-slate-500">
-              执行后端
-              <select
-                aria-label="执行后端"
-                className="rounded-lg border bg-surface px-3 py-2 text-sm"
-                value={ctl.backendId}
-                disabled={ctl.sending}
-                onChange={(event) => ctl.changeBackend(event.target.value === 'opencode' ? 'opencode' : 'nova')}
-              >
-                <option value="nova">Nova</option>
-                <option value="opencode" disabled={!binding.data?.runnerId}>OpenCode</option>
-              </select>
-              {ctl.openCode && <span>使用执行机配置的模型与凭据</span>}
-            </label>
-          )}
           <div className="nova-chat">
             <Composer<Attachment>
               {...ctl.composer}

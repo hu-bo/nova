@@ -1,4 +1,4 @@
-import { configurationSchema, type Configuration } from "@nova/agent-ui-contracts";
+import { configurationSchema, projectBackendId, type Configuration } from "@nova/agent-ui-contracts";
 import { bindingSchema } from "../projects/index.js";
 import type { ProjectBindingService } from "../projects/index.js";
 import { DomainError } from "../../shared/domain-error.js";
@@ -87,13 +87,14 @@ export async function resolveSkillEnvironment(
     const binding = await deps.bindings.get(query.projectId, ownerUserId);
     if (query.runnerId && query.runnerId !== (binding?.runnerId ?? null))
       throw new DomainError("VALIDATION_ERROR", "Skill directory parameters do not match the project binding");
-    const hasWorkspace = Boolean(binding?.runnerId);
+    const hasWorkspace = Boolean(binding?.runnerId || binding?.remoteConnectionId);
+    const backendId = projectBackendId(binding);
     return {
       ...base,
-      backendId: query.backendId ?? "nova",
+      backendId,
       mode: query.mode ?? "build",
       hasWorkspace,
-      hostToolNames: query.backendId === "opencode" ? new Set() : hostToolNames(query.mode ?? "build", hasWorkspace),
+      hostToolNames: backendId === "opencode" ? new Set() : hostToolNames(query.mode ?? "build", hasWorkspace),
       projectId: query.projectId,
       runnerRowId: binding?.runnerId ?? null,
       workspaceId: binding?.workspaceId ?? null,

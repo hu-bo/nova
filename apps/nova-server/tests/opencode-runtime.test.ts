@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { spawn } from "node:child_process";
+import { Duplex } from "node:stream";
+import type { ClientChannel } from "ssh2";
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -121,6 +124,10 @@ test("OpenCode ACP: prompt fencing, two turns, permissions, loss recovery, cance
     claim,
     logger: { warn: () => undefined },
     runnerReader: { readWorkspace: async () => ({ workspaceId: "workspace" }) },
+    remotes: {
+      execute: async () => { throw new Error("Unexpected SSH command"); },
+      withCommand: async () => { throw new Error("Unexpected SSH command"); },
+    },
     repository: {
       load: async () => ({ checkpoint: structuredClone(checkpoint), revision, projection: snapshot }),
       interactionResponse: async (): Promise<InteractionResponse | undefined> => {
@@ -251,8 +258,97 @@ test("OpenCode ACP: prompt fencing, two turns, permissions, loss recovery, cance
       assert.throws(() => validateAgentProfile({ ...configuration, mode }, "project", false));
     assert.throws(() => validateAgentProfile(configuration, "chat", false));
     assert.throws(() => validateAgentProfile(configuration, "project", true));
+    assert.doesNotThrow(() => validateAgentProfile({ ...configuration, remoteConnectionId: "remote" }, "project", false));
     await assert.rejects(() => openCodeLocalDirectory({ ...binding, canonicalCwd: ".." }));
     await assert.rejects(() => openCodeLocalDirectory({ ...binding, runnerId: randomUUID() }));
+  });
+  await t.test("reports a missing SSH installation before opening ACP or submitting input", async () => {
+    start("ssh-missing");
+    const adapter = new OpenCodeRuntime({
+      ...dependencies,
+      prepared: {
+        ...dependencies.prepared,
+        binding: {
+          ...binding,
+          runnerId: null,
+          remoteConnectionId: "remote",
+          workspaceId: "ssh:remote",
+          canonicalCwd: "/project",
+        },
+      },
+      runnerReader: {
+        readWorkspace: async () => {
+          throw new Error("SSH must not read a Runner");
+        },
+      },
+      remotes: {
+        execute: async (id, owner, cwd, executable, args) => {
+          assert.deepEqual(
+            [id, owner, cwd, executable, args],
+            ["remote", "owner", "/project", "opencode", ["--version"]],
+          );
+          return { exitCode: 127, stdout: "", stderr: "opencode: not found", truncated: false };
+        },
+        withCommand: async () => {
+          throw new Error("Missing OpenCode must not start ACP");
+        },
+      },
+    });
+    try {
+      await assert.rejects(() => adapter.execute(command("hello"), context), { code: "OPENCODE_NOT_INSTALLED" });
+      assert.equal(checkpoint.submissionAttempted, undefined);
+      assert.equal(checkpoint.reservedInputs.length, 1);
+    } finally {
+      await adapter.dispose();
+    }
+  });
+  await t.test("executes ACP through the bound SSH stream without a local workspace mapping", async () => {
+    start("ssh-stream");
+    const adapter = new OpenCodeRuntime({
+      ...dependencies,
+      prepared: {
+        ...dependencies.prepared,
+        binding: {
+          ...binding,
+          runnerId: null,
+          remoteConnectionId: "remote",
+          workspaceId: "ssh:remote",
+          canonicalCwd: "/project",
+        },
+      },
+      runnerReader: {
+        readWorkspace: async () => {
+          throw new Error("SSH must not read a Runner");
+        },
+      },
+      remotes: {
+        execute: async () => ({ exitCode: 0, stdout: "2.4.3\n", stderr: "", truncated: false }),
+        withCommand: async (id, owner, cwd, executable, args, operation) => {
+          assert.deepEqual([id, owner, cwd, executable, args], ["remote", "owner", "/project", "opencode", ["acp"]]);
+          const child = spawn(process.execPath, [fixture], { cwd: root, stdio: "pipe", windowsHide: true });
+          const stream = Object.assign(Duplex.from({ readable: child.stdout, writable: child.stdin }), {
+            stderr: child.stderr,
+            close: () => {
+              child.kill();
+            },
+          });
+          try {
+            // The fixture process supplies duplex stdio in place of ssh2's ClientChannel.
+            return await operation(stream as ClientChannel, root);
+          } finally {
+            child.kill();
+          }
+        },
+      },
+    });
+    try {
+      assert.deepEqual(await adapter.execute(command("SSH hello"), context), { kind: "completed", state: "succeeded" });
+      assert.ok(snapshot.messages.some((message) => message.role === "assistant"));
+      assert.equal(checkpoint.submissionAttempted, true);
+      assert.equal(checkpoint.reservedInputs.length, 0);
+    } finally {
+      await adapter.dispose();
+    }
   });
   await t.test("cancels while waiting for permission and requires confirmation", async () => {
     start("cancel", true);

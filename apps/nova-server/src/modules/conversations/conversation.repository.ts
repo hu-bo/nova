@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, isNull, lt, sql } from "drizzle-orm";
 import {
   configurationSchema,
+  projectBackendId,
   operationsFromMessages,
   type InputBlock,
   type Configuration,
@@ -78,7 +79,11 @@ async function enqueue(
   };
   if (conversation.metadata.specId) normalized.configuration = { ...normalized.configuration, mode: "plan" };
   const currentProfile = conversation.metadata.configuration?.agentProfile;
-  if (normalized.configuration.backendId !== (conversation.metadata.configuration?.backendId ?? "nova"))
+  const boundBackend =
+    conversation.mode === "project"
+      ? projectBackendId(conversation.metadata.binding ?? null)
+      : (conversation.metadata.configuration?.backendId ?? "nova");
+  if (normalized.configuration.backendId !== boundBackend)
     throw new DomainError("CONFLICT", "The conversation backend cannot change");
   if (fingerprint(normalized.configuration.agentProfile) !== fingerprint(currentProfile))
     throw new DomainError("CONFLICT", "Agent profiles cannot change within a conversation");

@@ -38,7 +38,7 @@ export function ComposerModelActions({
     <div className="nova-model-controls flex min-w-0 flex-wrap items-center gap-1">
       {ctl.openCode ? (
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          OpenCode
+          模型
           <input
             aria-label="OpenCode 模型"
             className="w-48 rounded-md border bg-surface px-2 py-1 text-xs"
