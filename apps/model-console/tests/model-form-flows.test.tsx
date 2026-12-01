@@ -126,6 +126,14 @@ const adapters: ProviderAdapter[] = [
     defaultBaseURL: "https://maas.qianwenaiapi.com/compatible-mode/v1",
     thinkingLevels: ["off", "low", "medium", "high", "max"],
   },
+  {
+    id: "openai-compatible",
+    label: "OpenAI Compatible",
+    protocol: "openai",
+    reasoningFormat: "openai",
+    defaultBaseURL: "https://api.openai.com/v1",
+    thinkingLevels: ["off", "low", "medium", "high", "max"],
+  },
 ];
 const provider: Provider = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -253,7 +261,7 @@ describe("model capability submissions", () => {
     });
   });
 
-  it("clears the previous format when switching a reasoning model to another legacy provider", async () => {
+  it("preserves levels and derives the new protocol's format when switching to a custom provider", async () => {
     const save = vi.fn<(input: CreateModel) => Promise<void>>(async () => {});
     await mount(
       <ModelForm
@@ -270,9 +278,86 @@ describe("model capability submissions", () => {
     await submit();
     expect(save.mock.calls[0]![0]).toMatchObject({
       providerId: legacyProvider.id,
-      thinkingLevels: [],
-      reasoningFormat: "none",
+      thinkingLevels: ["high"],
+      reasoningFormat: "openai",
     });
+  });
+
+  it.each([
+    legacyProvider,
+    { ...legacyProvider, adapterId: "openai-compatible" as const, name: "Compatible gateway" },
+    { ...legacyProvider, protocol: "anthropic" as const, name: "Custom Anthropic" },
+  ])("accepts manually entered reasoning levels for $name", async (customProvider) => {
+    const save = vi.fn<(input: CreateModel) => Promise<void>>(async () => {});
+    await mount(
+      <ModelForm
+        open
+        model={{ ...model, providerId: customProvider.id, thinkingLevels: [], reasoningFormat: "none" }}
+        providers={[customProvider]}
+        adapters={adapters}
+        pending={false}
+        onClose={() => {}}
+        onSubmit={save}
+      />,
+    );
+    expect(container.textContent).not.toContain("此连接未启用");
+    expect(container.querySelector<HTMLInputElement>('input[name="thinkingLevels"]')?.placeholder).toBe(
+      "low,medium,high",
+    );
+    await enter("thinkingLevels", "low,");
+    expect(container.querySelector<HTMLInputElement>('input[name="thinkingLevels"]')!.value).toBe("low,");
+    await enter("thinkingLevels", "low, medium，high");
+    await submit();
+    expect(save).toHaveBeenCalledOnce();
+    expect(save.mock.calls[0]![0]).toMatchObject({ thinkingLevels: ["low", "medium", "high"] });
+    if (!customProvider.adapterId) {
+      expect(save.mock.calls[0]![0].reasoningFormat).toBe(customProvider.protocol);
+    }
+  });
+
+  it("lets a custom model clear reasoning levels and reports invalid input next to the field", async () => {
+    const save = vi.fn<(input: CreateModel) => Promise<void>>(async () => {});
+    await mount(
+      <ModelForm
+        open
+        model={{ ...model, providerId: legacyProvider.id }}
+        providers={[legacyProvider]}
+        adapters={adapters}
+        pending={false}
+        onClose={() => {}}
+        onSubmit={save}
+      />,
+    );
+    expect(container.querySelector<HTMLInputElement>('input[name="thinkingLevels"]')!.value).toBe("high");
+    await enter("thinkingLevels", "unknown");
+    await submit();
+    expect(save).not.toHaveBeenCalled();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("等级须为");
+    await enter("thinkingLevels", "");
+    await submit();
+    expect(save.mock.calls[0]![0]).toMatchObject({ thinkingLevels: [], reasoningFormat: "none" });
+  });
+
+  it("filters manually entered levels when switching back to a standard provider", async () => {
+    const save = vi.fn<(input: CreateModel) => Promise<void>>(async () => {});
+    await mount(
+      <ModelForm
+        open
+        model={{ ...model, providerId: legacyProvider.id }}
+        providers={[legacyProvider, provider]}
+        adapters={adapters}
+        pending={false}
+        onClose={() => {}}
+        onSubmit={save}
+      />,
+    );
+    await enter("thinkingLevels", "low,high");
+    await select("Provider", provider.id);
+    expect(container.querySelector('input[name="thinkingLevels"][type="text"]')).toBeNull();
+    expect(container.querySelector<HTMLInputElement>('input[name="thinkingLevels"][value="high"]')?.checked).toBe(true);
+    await submit();
+    expect(save.mock.calls[0]![0]).toMatchObject({ providerId: provider.id, thinkingLevels: ["high"] });
+    expect(save.mock.calls[0]![0]).not.toHaveProperty("reasoningFormat");
   });
 });
 

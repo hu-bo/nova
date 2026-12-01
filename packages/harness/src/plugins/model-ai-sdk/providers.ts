@@ -114,8 +114,14 @@ const providerFactories = {
       },
     };
   },
-  "openai-compatible"(route, fetch) {
-    return { model: compatibleModel(route, fetch, "openai-compatible"), providerOptions: {} };
+  "openai-compatible"(route, fetch, effort) {
+    const reasoningEffort = effort === "off" ? "none" : effort;
+    return {
+      model: compatibleModel(route, fetch, "openai-compatible"),
+      providerOptions: {
+        openaiCompatible: effort && route.reasoningFormat !== "none" ? { reasoningEffort } : {},
+      },
+    };
   },
   anthropic(route, fetch, effort) {
     return { model: anthropicModel(route, fetch, "anthropic"), providerOptions: anthropicOptions(route, effort) };

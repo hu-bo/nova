@@ -314,6 +314,8 @@ function toModelWrite(input: CreateModelInput, provider: ProviderRow) {
     throw new DomainError("VALIDATION_ERROR", "Selected thinking levels are not supported by the provider adapter");
   let reasoningFormat = input.reasoningFormat ?? "none";
   if (adapter) reasoningFormat = input.thinkingLevels.length ? adapter.reasoningFormat : "none";
+  else if (!input.thinkingLevels.length) reasoningFormat = "none";
+  else if (reasoningFormat === "none") reasoningFormat = provider.protocol === "anthropic" ? "anthropic" : "openai";
   const { inputModalities, ...validated } = modelConfigurationSchema.parse({ ...input, reasoningFormat });
   return {
     ...validated,

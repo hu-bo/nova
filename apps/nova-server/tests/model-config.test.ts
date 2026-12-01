@@ -196,7 +196,14 @@ function fixture(
       models.set(saved.id, saved);
       return saved;
     },
-    updateModel: unexpected,
+    async updateModel(id, patch) {
+      const current = models.get(id);
+      if (!current) return undefined;
+      const saved = { ...current, ...patch };
+      models.set(id, saved);
+      writes.models++;
+      return saved;
+    },
     deleteModel: unexpected,
   };
   const transaction: ServiceTransaction<{ repository: ModelConfigRepository }> = async (operation) =>
@@ -311,6 +318,7 @@ test("provider input rejects a missing adapter/protocol and mismatched explicit 
 test("model persistence derives reasoning from the provider instead of the submitted legacy format", async () => {
   for (const adapterId of [
     "openai",
+    "openai-compatible",
     "anthropic",
     "deepseek",
     "minimax",
@@ -336,18 +344,13 @@ test("a model without thinking remains non-reasoning even when its provider supp
 });
 
 test("unsupported thinking settings fail before persistence", async () => {
-  for (const [adapterId, thinkingLevels] of [
-    ["openai-compatible", ["low"]],
-    ["minimax", ["off"]],
-  ] as const) {
-    const provider = providerRow({ adapterId });
-    const state = fixture([provider]);
-    await assert.rejects(state.service.createModel(modelInput(provider.id, { thinkingLevels })), {
-      code: "VALIDATION_ERROR",
-    });
-    assert.equal(state.writes.models, 0);
-    assert.equal(state.models.size, 0);
-  }
+  const provider = providerRow({ adapterId: "minimax" });
+  const state = fixture([provider]);
+  await assert.rejects(state.service.createModel(modelInput(provider.id, { thinkingLevels: ["off"] })), {
+    code: "VALIDATION_ERROR",
+  });
+  assert.equal(state.writes.models, 0);
+  assert.equal(state.models.size, 0);
 });
 
 test("legacy providers retain explicit per-model reasoning formats", async () => {
@@ -356,6 +359,23 @@ test("legacy providers retain explicit per-model reasoning formats", async () =>
   const saved = await state.service.createModel(modelInput(provider.id, { reasoningFormat: "minimax" }));
   assert.equal(saved.reasoningFormat, "minimax");
   assert.equal(state.models.get(saved.id)?.reasoningFormat, "minimax");
+});
+
+test("custom connections infer reasoning from their protocol and expose configured levels to clients", async () => {
+  for (const protocol of ["openai", "anthropic"] as const) {
+    const provider = providerRow({ adapterId: null, protocol });
+    const state = fixture([provider]);
+    const input = modelInput(provider.id, { thinkingLevels: ["low", "medium", "high"], enabled: true });
+    delete input.reasoningFormat;
+    const saved = await state.service.createModel(input);
+    assert.equal(saved.reasoningFormat, protocol);
+    assert.deepEqual(saved.thinkingLevels, ["low", "medium", "high"]);
+    const [available] = await state.profiles.list(principal.localUserId);
+    assert.deepEqual(available?.thinkingLevels, saved.thinkingLevels);
+    const cleared = await state.service.updateModel(saved.id, { thinkingLevels: [] });
+    assert.equal(cleared.reasoningFormat, "none");
+    assert.deepEqual(cleared.thinkingLevels, []);
+  }
 });
 
 test("changing an adapter cannot reinterpret models already registered against the provider", async () => {

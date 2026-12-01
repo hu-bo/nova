@@ -36,6 +36,10 @@ Plugins 是框架能力的实现与组合层。每个插件通过 Manifest 声�
 
 块级 provider continuation 数据保存在 `MessagePart.metadata`，仅在后续 SDK 请求时恢复为 `providerOptions`。UI 投影应只读取标准内容字段。旧 `anthropicContent`、`reasoningContent` 与 `openai-chat` 配置由适配器边界兼容；历史读取可通过 `normalizeModelMessage` 转成标准消息。
 
+Anthropic 协议入口会在发出流式事件和组装最终消息前移除正文、思考块中的 `<think>` / `</think>` 标签，保留块类型和标签内的文字。过滤按内容块缓冲跨片段的标签前缀，流式事件与落库消息使用相同内容；其他协议保持原样。
+
+通用 OpenAI Compatible 入口支持按模型配置 Reasoning levels，配置后将选中的等级传为 `reasoning_effort`（`off` 映射为 `none`）；未配置等级时不发送推理参数。
+
 ## 常见组合
 
 ### Agent Runtime

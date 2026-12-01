@@ -97,6 +97,15 @@ describe("provider and model form boundaries", () => {
     expect(modelSchema.parse({ ...modelInput, thinkingLevels: [] }).thinkingLevels).toEqual([]);
   });
 
+  it.each([
+    ["low,medium,high", ["low", "medium", "high"]],
+    [" low, medium，high, ", ["low", "medium", "high"]],
+    ["", []],
+    [" , ， ", []],
+  ])("parses comma-separated reasoning levels %s", (thinkingLevels, expected) => {
+    expect(modelSchema.parse({ ...modelInput, thinkingLevels }).thinkingLevels).toEqual(expected);
+  });
+
   it("keeps a legacy model's format for API state changes while the editor submits only model capabilities", () => {
     const model: Model = {
       ...modelInput,
@@ -113,12 +122,15 @@ describe("provider and model form boundaries", () => {
     expect(modelSchema.parse(input)).toEqual(modelInput);
   });
 
-  it.each([{ thinkingLevels: ["high", "high"] }, { maxOutput: 128_001 }, { inputModalities: ["image"] }])(
-    "rejects inconsistent model capabilities: %j",
-    (patch) => {
-      expect(modelSchema.safeParse({ ...modelInput, ...patch }).success).toBe(false);
-    },
-  );
+  it.each([
+    { thinkingLevels: ["high", "high"] },
+    { thinkingLevels: "low,low" },
+    { thinkingLevels: "unknown" },
+    { maxOutput: 128_001 },
+    { inputModalities: ["image"] },
+  ])("rejects inconsistent model capabilities: %j", (patch) => {
+    expect(modelSchema.safeParse({ ...modelInput, ...patch }).success).toBe(false);
+  });
 });
 
 describe("provider adapter catalog", () => {

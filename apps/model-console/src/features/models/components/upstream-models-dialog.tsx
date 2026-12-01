@@ -13,7 +13,7 @@ import { upstreamModelQueryOptions } from "../model-queries";
 
 /**
  * 从千问（OpenAI 兼容入口）拉取上游模型列表；单选后以名称预填注册表单。
- * 上游列表只含模型 id，容量、价格与 Thinking 等级仍在注册表单确认。
+ * 上游列表只含模型 id，容量、价格与 Reasoning levels 仍在注册表单确认。
  */
 export function UpstreamModelsDialog({
   open,
@@ -116,7 +116,7 @@ export function UpstreamModelsDialog({
         )}
         {renderList()}
         <p className={`${dialogFooterClass} -mt-1 justify-start text-[11px] leading-5 text-muted-foreground`}>
-          列表来自 OpenAI 兼容的 Models 接口，仅包含模型名称；容量、价格与 Thinking 等级请在表单中确认。
+          列表来自 OpenAI 兼容的 Models 接口，仅包含模型名称；容量、价格与 Reasoning levels 请在表单中确认。
         </p>
       </div>
     </Dialog>

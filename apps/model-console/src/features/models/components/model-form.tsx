@@ -3,15 +3,8 @@ import { ListBox, Select } from "@heroui/react";
 import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { modelSchema, type ModelFormValues } from "../model-form.schema";
-import {
-  formFeedbackFrom,
-  type CreateModel,
-  type Model,
-  type Provider,
-  type ProviderAdapter,
-  type ThinkingLevel,
-} from "@/api/client";
+import { modelSchema, reasoningLevelsSchema, type ModelFormFields, type ModelFormValues } from "../model-form.schema";
+import { formFeedbackFrom, type CreateModel, type Model, type Provider, type ProviderAdapter } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, dialogFooterClass } from "@/components/ui/dialog";
 import { FieldLabel, Input, fieldInputClass } from "@/components/ui/form";
@@ -76,12 +69,11 @@ export function ModelForm({
     getValues,
     watch,
     formState: { errors },
-  } = useForm<ModelFormValues>({ resolver: zodResolver(modelSchema), values });
+  } = useForm<ModelFormFields, unknown, ModelFormValues>({ resolver: zodResolver(modelSchema), values });
   const selectedProvider = providers.find((provider) => provider.id === watch("providerId"));
   const adapter = adapters.find((item) => item.id === selectedProvider?.adapterId);
   const editingLegacyModel = !selectedProvider?.adapterId && model?.providerId === selectedProvider?.id;
-  let thinkingLevels: ThinkingLevel[] = adapter?.thinkingLevels ?? [];
-  if (editingLegacyModel && model) thinkingLevels = model.thinkingLevels;
+  const customReasoningLevels = !selectedProvider?.adapterId || selectedProvider.adapterId === "openai-compatible";
   const close = () => {
     if (pending) return;
     setFormError(null);
@@ -92,10 +84,14 @@ export function ModelForm({
     setFormError(null);
     try {
       // Legacy providers retain their stored format until explicitly migrated to a catalog adapter.
-      const legacyFormat = editingLegacyModel && input.thinkingLevels.length ? model?.reasoningFormat : "none";
+      let reasoningFormat: Model["reasoningFormat"] = "none";
+      if (input.thinkingLevels.length) {
+        reasoningFormat = selectedProvider?.protocol === "anthropic" ? "anthropic" : "openai";
+        if (editingLegacyModel && model && model.reasoningFormat !== "none") reasoningFormat = model.reasoningFormat;
+      }
       await onSubmit({
         ...input,
-        ...(!selectedProvider?.adapterId && legacyFormat ? { reasoningFormat: legacyFormat } : {}),
+        ...(!selectedProvider?.adapterId ? { reasoningFormat } : {}),
       });
       reset();
       onClose();
@@ -111,7 +107,7 @@ export function ModelForm({
     <Dialog
       open={open}
       title={model ? "编辑模型" : "注册模型"}
-      description="供应商自动处理连接方式；容量、输入模态和 Thinking 等级按实际模型配置。"
+      description="供应商自动处理连接方式；容量、输入模态和 Reasoning levels 按实际模型配置。"
       size="lg"
       onClose={close}
     >
@@ -139,12 +135,12 @@ export function ModelForm({
                       if (typeof key !== "string") return;
                       field.onChange(key);
                       const provider = providers.find((item) => item.id === key);
+                      if (!provider?.adapterId || provider.adapterId === "openai-compatible") return;
                       const next = adapters.find((item) => item.id === provider?.adapterId);
-                      let allowedLevels: ThinkingLevel[] = next?.thinkingLevels ?? [];
-                      if (!provider?.adapterId && model?.providerId === key) allowedLevels = model.thinkingLevels;
+                      const levels = reasoningLevelsSchema.safeParse(getValues("thinkingLevels"));
                       setValue(
                         "thinkingLevels",
-                        getValues("thinkingLevels").filter((level) => allowedLevels.includes(level)),
+                        levels.success ? levels.data.filter((level) => next?.thinkingLevels.includes(level)) : [],
                       );
                     }}
                   >
@@ -193,18 +189,31 @@ export function ModelForm({
           </div>
         </section>
         <section className="grid gap-3 rounded-md bg-surface-secondary p-2.5 ring-1 ring-border lg:grid-cols-3">
-          <ChoiceGroup title="Thinking 等级" error={errors.thinkingLevels?.message}>
-            {thinkingLevels.length === 0 && (
-              <p className="text-xs text-muted-foreground">
-                此连接未启用 Thinking；如需使用，请选择支持该能力的标准供应商。
-              </p>
-            )}
-            {thinkingLevels.map((level) => (
-              <Check key={level} label={level}>
-                <input {...register("thinkingLevels")} type="checkbox" value={level} />
-              </Check>
-            ))}
-          </ChoiceGroup>
+          {customReasoningLevels ? (
+            <FieldLabel label="Reasoning levels" hint="逗号分隔，可留空" error={errors.thinkingLevels?.message}>
+              <Controller
+                control={control}
+                name="thinkingLevels"
+                render={({ field }) => (
+                  <Input
+                    {...field}
+                    value={typeof field.value === "string" ? field.value : field.value.join(",")}
+                    placeholder="low,medium,high"
+                    className={fieldInputClass}
+                    aria-invalid={Boolean(errors.thinkingLevels)}
+                  />
+                )}
+              />
+            </FieldLabel>
+          ) : (
+            <ChoiceGroup title="Reasoning levels" error={errors.thinkingLevels?.message}>
+              {adapter?.thinkingLevels.map((level) => (
+                <Check key={level} label={level}>
+                  <input {...register("thinkingLevels")} type="checkbox" value={level} />
+                </Check>
+              ))}
+            </ChoiceGroup>
+          )}
           <ChoiceGroup title="输入模态" error={errors.inputModalities?.message}>
             {(["text", "image"] as const).map((modality) => (
               <Check key={modality} label={modality}>

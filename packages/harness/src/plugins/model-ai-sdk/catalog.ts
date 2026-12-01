@@ -40,8 +40,8 @@ export const modelProviders = {
     label: "OpenAI Compatible",
     defaultBaseURL: "https://api.openai.com/v1",
     protocol: "openai",
-    reasoningFormat: "none",
-    thinkingLevels: [],
+    reasoningFormat: "openai",
+    thinkingLevels,
   },
   anthropic: {
     id: "anthropic",

@@ -23,6 +23,7 @@ export { normalizeModelMessage } from "./messages.js";
 import { bindProvider } from "./providers.js";
 import { modelProviders, providerIds, resolveProviderId, type ProviderId, type ReasoningFormat } from "./catalog.js";
 import { modelTransport, type AiSdkModelOptions } from "./transport.js";
+import { ThinkTagFilter } from "./think-tags.js";
 export {
   providerIds,
   providerCatalog,
@@ -232,6 +233,10 @@ export function aiSdkModelPlugin(config: AiSdkModelConfig, options: AiSdkModelOp
             });
             const parts: MessagePart[] = [];
             const contentParts = new Map<string, Extract<MessagePart, { type: "text" | "thinking" }>>();
+            const thinkTagFilters =
+              modelProviders[resolveProviderId(route)].protocol === "anthropic"
+                ? new Map<string, ThinkTagFilter>()
+                : undefined;
             let metadata: Readonly<Record<string, JsonValue>> | undefined;
             let finished: FinishReason | undefined;
             let rawFinishReason: string | undefined;
@@ -266,12 +271,23 @@ export function aiSdkModelPlugin(config: AiSdkModelConfig, options: AiSdkModelOp
                   contentParts.set(key, updated);
                   part = updated;
                 }
-                if ("text" in chunk) {
-                  part.text += chunk.text;
+                let text = "text" in chunk ? chunk.text : "";
+                if (thinkTagFilters) {
+                  let filter = thinkTagFilters.get(key);
+                  if (!filter) {
+                    filter = new ThinkTagFilter();
+                    thinkTagFilters.set(key, filter);
+                  }
+                  const final = chunk.type === "reasoning-end" || chunk.type === "text-end";
+                  text = filter.push(text, final);
+                  if (final) thinkTagFilters.delete(key);
+                }
+                if (text) {
+                  part.text += text;
                   yield {
                     type: partType === "thinking" ? "thinking.delta" : "text.delta",
                     partId: chunk.id,
-                    text: chunk.text,
+                    text,
                   };
                 }
               } else if (chunk.type === "tool-call") {

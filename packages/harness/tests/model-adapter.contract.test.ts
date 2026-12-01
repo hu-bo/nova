@@ -273,7 +273,11 @@ function collectingLogger(
   };
 }
 
-function anthropicStream(tool = false): string {
+function anthropicStream(
+  tool = false,
+  thinking: readonly string[] = ["consider"],
+  text: readonly string[] = ["ok"],
+): string {
   const events: unknown[] = [
     {
       type: "message_start",
@@ -289,11 +293,15 @@ function anthropicStream(tool = false): string {
       },
     },
     { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "" } },
-    { type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: "consider" } },
+    ...thinking.map((thinking) => ({
+      type: "content_block_delta",
+      index: 0,
+      delta: { type: "thinking_delta", thinking },
+    })),
     { type: "content_block_delta", index: 0, delta: { type: "signature_delta", signature: "signed-thinking" } },
     { type: "content_block_stop", index: 0 },
     { type: "content_block_start", index: 1, content_block: { type: "text", text: "" } },
-    { type: "content_block_delta", index: 1, delta: { type: "text_delta", text: "ok" } },
+    ...text.map((text) => ({ type: "content_block_delta", index: 1, delta: { type: "text_delta", text } })),
     { type: "content_block_stop", index: 1 },
   ];
   if (tool)
@@ -484,6 +492,8 @@ test("the unusable tool call is logged as shape and size, never as argument text
 test("registered providers map standard reasoning settings and support custom endpoints", async (t) => {
   const scenarios: { provider: ProviderId; effort: "medium" | "max" | "off"; expected: Record<string, unknown> }[] = [
     { provider: "openai", effort: "max", expected: { reasoning_effort: "max", max_completion_tokens: 8192 } },
+    { provider: "openai-compatible", effort: "medium", expected: { reasoning_effort: "medium" } },
+    { provider: "openai-compatible", effort: "off", expected: { reasoning_effort: "none" } },
     { provider: "anthropic", effort: "medium", expected: { thinking: { type: "enabled", budget_tokens: 4096 } } },
     { provider: "anthropic", effort: "off", expected: { thinking: { type: "disabled" } } },
     { provider: "deepseek", effort: "medium", expected: { thinking: { type: "enabled" }, reasoning_effort: "high" } },
@@ -523,12 +533,139 @@ test("registered providers map standard reasoning settings and support custom en
     });
 });
 
-test("Anthropic thinking signatures survive the shared stream and replay with tool results", async (t) => {
+test("Anthropic think tags are removed from deltas and completed parts without removing their contents", async (t) => {
+  const scenarios = [
+    { name: "whole tags", deltas: ["before<think>思考\n</think>after"], expected: "before思考\nafter" },
+    { name: "one character per delta", deltas: Array.from("<think>思考</think>answer"), expected: "思考answer" },
+    { name: "empty thinking", deltas: ["<think>", "</think>"], expected: "" },
+    { name: "empty and repeated tags", deltas: ["<think></think><think>a</think><think>b</think>"], expected: "ab" },
+    { name: "unclosed thinking", deltas: ["<think>unfinished"], expected: "unfinished" },
+    { name: "closing tag only", deltas: ["answer</thi", "nk>"], expected: "answer" },
+    {
+      name: "ordinary angle brackets",
+      deltas: ["1 < 2 <thinking>literal</thinking>"],
+      expected: "1 < 2 <thinking>literal</thinking>",
+    },
+    { name: "unfinished ordinary prefix", deltas: ["answer<", "thi"], expected: "answer<thi" },
+    { name: "plain text", deltas: ["  unchanged\n"], expected: "  unchanged\n" },
+  ];
+  for (const scenario of scenarios) {
+    await t.test(scenario.name, async (t) => {
+      const model = await adapter(t, "anthropic", {
+        fetch: async () =>
+          new Response(anthropicStream(false, scenario.deltas, scenario.deltas), {
+            headers: { "content-type": "text/event-stream" },
+          }),
+      });
+      const chunks = await consume(model);
+      const deltas = chunks.filter((chunk) => chunk.type === "thinking.delta" || chunk.type === "text.delta");
+      for (const type of ["thinking.delta", "text.delta"] as const) {
+        assert.equal(
+          deltas
+            .filter((chunk) => chunk.type === type)
+            .map((chunk) => chunk.text)
+            .join(""),
+          scenario.expected,
+        );
+      }
+      const completed = chunks.find((chunk) => chunk.type === "message.completed");
+      assert.ok(completed?.type === "message.completed");
+      assert.deepEqual(
+        completed.message.parts.map((part) => ("text" in part ? part.text : undefined)),
+        [scenario.expected, scenario.expected],
+      );
+      assert.ok(!JSON.stringify(chunks).includes("<think>"));
+      assert.ok(!JSON.stringify(chunks).includes("</think>"));
+    });
+  }
+});
+
+test("all Anthropic protocol providers remove split tags and keep buffers local to each content block", async (t) => {
+  for (const provider of ["anthropic", "minimax-anthropic", "qianwen-anthropic"] as const) {
+    await t.test(provider, async (t) => {
+      let calls = 0;
+      const model = await adapter(t, provider, {
+        fetch: async () => {
+          const body =
+            calls++ === 0
+              ? anthropicStream(false, ["<thi", "nk>reason</th", "ink>"], ["<", "think>answer</", "think>"])
+              : anthropicStream(false, ["first<thi"], ["nk>second"]);
+          return new Response(body, { headers: { "content-type": "text/event-stream" } });
+        },
+      });
+      for (const expected of [
+        ["reason", "answer"],
+        ["first<thi", "nk>second"],
+      ]) {
+        const chunks = await consume(model);
+        const completed = chunks.find((chunk) => chunk.type === "message.completed");
+        assert.ok(completed?.type === "message.completed");
+        assert.deepEqual(
+          completed.message.parts.map((part) => ("text" in part ? part.text : undefined)),
+          expected,
+        );
+        assert.equal(
+          chunks
+            .filter((chunk) => chunk.type === "thinking.delta")
+            .map((chunk) => chunk.text)
+            .join(""),
+          expected[0],
+        );
+        assert.equal(
+          chunks
+            .filter((chunk) => chunk.type === "text.delta")
+            .map((chunk) => chunk.text)
+            .join(""),
+          expected[1],
+        );
+      }
+    });
+  }
+});
+
+test("non-Anthropic providers preserve literal think tags", async (t) => {
+  const text = "<think>literal</think>";
+  const model = await adapter(t, "openai-compatible", {
+    fetch: async () => new Response(chatStream("stop", text), { headers: { "content-type": "text/event-stream" } }),
+  });
+  const chunks = await consume(model);
+  assert.equal(
+    chunks
+      .filter((chunk) => chunk.type === "thinking.delta")
+      .map((chunk) => chunk.text)
+      .join(""),
+    text,
+  );
+  const completed = chunks.find((chunk) => chunk.type === "message.completed");
+  assert.ok(completed?.type === "message.completed");
+  assert.ok(completed.message.parts.some((part) => part.type === "thinking" && part.text === text));
+});
+
+test("compatible providers omit reasoning effort for models configured without levels", async (t) => {
+  let body: unknown;
+  const model = await adapter(
+    t,
+    "openai-compatible",
+    {
+      fetch: async (_url, init) => {
+        body = requestBody(init);
+        return new Response(chatStream(), { headers: { "content-type": "text/event-stream" } });
+      },
+    },
+    { reasoningFormat: "none" },
+  );
+  await consume(model, { reasoningEffort: "medium" });
+  assert.equal(z.record(z.string(), z.unknown()).parse(body).reasoning_effort, undefined);
+});
+
+test("Anthropic thinking signatures survive tag filtering and replay with tool results", async (t) => {
   const bodies: unknown[] = [];
   const model = await adapter(t, "anthropic", {
     fetch: async (_url, init) => {
       bodies.push(requestBody(init));
-      return new Response(anthropicStream(true), { headers: { "content-type": "text/event-stream" } });
+      return new Response(anthropicStream(true, ["<th", "ink>consider</th", "ink>"], ["<think>ok</think>"]), {
+        headers: { "content-type": "text/event-stream" },
+      });
     },
   });
   const tools = [
@@ -543,6 +680,10 @@ test("Anthropic thinking signatures survive the shared stream and replay with to
   assert.equal(completed?.type, "message.completed");
   if (completed?.type !== "message.completed") return;
   const reasoning = completed.message.parts.find((part) => part.type === "thinking");
+  assert.equal(reasoning?.text, "consider");
+  assert.ok(completed.message.parts.some((part) => part.type === "text" && part.text === "ok"));
+  assert.ok(!JSON.stringify(first).includes("<think>"));
+  assert.ok(!JSON.stringify(first).includes("</think>"));
   assert.equal(
     reasoning?.metadata?.anthropic &&
       typeof reasoning.metadata.anthropic === "object" &&
@@ -563,6 +704,8 @@ test("Anthropic thinking signatures survive the shared stream and replay with to
       },
     ],
   });
+  assert.ok(!JSON.stringify(bodies[1]).includes("<think>"));
+  assert.ok(!JSON.stringify(bodies[1]).includes("</think>"));
   const body = z
     .object({ messages: z.array(z.object({ role: z.string(), content: z.array(z.record(z.string(), z.unknown())) })) })
     .parse(bodies[1]);
