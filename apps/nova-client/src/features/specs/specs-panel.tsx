@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { isActiveRun } from '@nova/agent-ui-contracts';
 import {
   parseAcceptanceCriteria,
   parseTaskPlanMarkdown,
@@ -35,12 +36,15 @@ import { queryKeys } from '@/api/query-keys';
 import { Button } from '@/components/ui/button';
 import { SettingsDialog } from '@/components/ui/dialog';
 import { useIdentity } from '@/features/auth';
+import { useConversationSnapshot } from '@/features/conversations';
+import { useConversationStream } from '@/features/runs';
 import { MarkdownEditor } from './markdown-editor';
 import { TaskPlanPreview } from './task-plan-preview';
 import { useSpecQuery } from './spec.queries';
 import { SpecAcceptance } from './spec-acceptance';
 import {
   generationBlockReason,
+  firstRunnableTask,
   specGenerationError,
   specReviewError,
   taskDependencyError,
@@ -115,6 +119,16 @@ const errorText = (error: unknown) =>
 export function SpecWorkbench({ projectId, specId }: { projectId: string; specId: string }) {
   const current = useSpecQuery(projectId, specId);
   const spec = current.data;
+  const conversation = useConversationSnapshot(spec?.conversationId ?? null);
+  const stream = useConversationStream(spec?.conversationId ?? null, conversation.data);
+  const live = stream.projection?.data;
+  let activity = live ?? conversation.data;
+  if (conversation.data && live && BigInt(conversation.data.cursor) > BigInt(live.cursor))
+    activity = conversation.data;
+  const sessionBusy =
+    !activity ||
+    isActiveRun(activity.run?.state) ||
+    activity.pendingInputs.some((input) => input.state === 'queued');
   const [tab, setTab] = useState<Tab>('requirements');
   const stage: Stage = tab;
   const [preview, setPreview] = useState(true);
@@ -125,6 +139,7 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
   const [conflict, setConflict] = useState(false);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
+  const mutationInFlight = useRef(false);
   const [generationNotice, setGenerationNotice] = useState('');
   const [evidenceDialog, setEvidenceDialog] = useState<EvidenceDialog | null>(null);
   const [evidenceNote, setEvidenceNote] = useState('');
@@ -164,19 +179,12 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
     setError('');
   };
   async function mutate(action: () => Promise<unknown>, formatError = errorText) {
-    if (pending) return;
+    if (mutationInFlight.current || sessionBusy) return;
+    mutationInFlight.current = true;
     setPending(true);
     setError('');
     try {
       await action();
-      await Promise.all([
-        client.invalidateQueries({
-          queryKey: queryKeys.specs.detailRoot(identity!.identityId, specId),
-        }),
-        client.invalidateQueries({
-          queryKey: queryKeys.specs.list(identity!.identityId, projectId),
-        }),
-      ]);
     } catch (cause) {
       setError(formatError(cause));
       if (cause instanceof ApiError && cause.details?.reason === 'SPEC_REVISION_STALE') {
@@ -184,6 +192,18 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
         void current.refetch();
       }
     } finally {
+      await Promise.all([
+        client.invalidateQueries({
+          queryKey: queryKeys.specs.detailRoot(identity!.identityId, specId),
+        }),
+        client.invalidateQueries({
+          queryKey: queryKeys.specs.list(identity!.identityId, projectId),
+        }),
+        client.invalidateQueries({
+          queryKey: queryKeys.conversations.snapshot(identity!.identityId, spec!.conversationId),
+        }),
+      ]);
+      mutationInFlight.current = false;
       setPending(false);
     }
   }
@@ -212,29 +232,64 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
       setConflict(false);
     });
   };
-  const runTask = (taskKey: string) =>
-    mutate(async () => {
-      if (!spec) return;
-      const intent = attemptIntents.current.get(taskKey) ?? new CommandIntent();
-      attemptIntents.current.set(taskKey, intent);
-      const body = { expectedRevision: spec.revision };
-      await startSpecTaskAttempt(projectId, specId, taskKey, body, {
-        headers: { 'Idempotency-Key': intent.prepare({ specId, taskKey, ...body }) },
-      });
-      intent.accepted();
+  const submitTask = async (taskKey: string, revision: number) => {
+    const intent = attemptIntents.current.get(taskKey) ?? new CommandIntent();
+    attemptIntents.current.set(taskKey, intent);
+    const body = { expectedRevision: revision };
+    await startSpecTaskAttempt(projectId, specId, taskKey, body, {
+      headers: { 'Idempotency-Key': intent.prepare({ specId, taskKey, ...body }) },
     });
+    intent.accepted();
+  };
+  const runTask = (taskKey: string) => mutate(() => submitTask(taskKey, spec!.revision));
+  const submitGeneration = async (target: Stage, revision: number) => {
+    const intent = generationIntents.current.get(target) ?? new CommandIntent();
+    generationIntents.current.set(target, intent);
+    const body = { expectedRevision: revision, stage: target };
+    await generateSpecDraft(projectId, specId, body, {
+      headers: { 'Idempotency-Key': intent.prepare({ specId, ...body }) },
+    });
+    intent.accepted();
+    setGenerationNotice('已启动生成：进度见专用会话，草稿落定后本页自动更新。');
+  };
   const generateDraft = () =>
-    mutate(async () => {
-      if (!spec) return;
-      const intent = generationIntents.current.get(stage) ?? new CommandIntent();
-      generationIntents.current.set(stage, intent);
-      const body = { expectedRevision: spec.revision, stage };
-      await generateSpecDraft(projectId, specId, body, {
-        headers: { 'Idempotency-Key': intent.prepare({ specId, ...body }) },
-      });
-      intent.accepted();
-      setGenerationNotice('已启动生成：进度见专用会话，草稿落定后本页自动更新。');
-    }, specGenerationError);
+    mutate(() => submitGeneration(stage, spec!.revision), specGenerationError);
+  const confirmStage = () => {
+    if (!spec || dirty || taskDraftInvalid) return;
+    let formatFailure = specReviewError;
+    void mutate(
+      async () => {
+        const reviewedSpec = await reviewSpecStage(
+          projectId,
+          specId,
+          stage,
+          { expectedRevision: spec.revision },
+          { silent: true },
+        );
+        client.setQueryData(queryKeys.specs.detail(identity!.identityId, specId), reviewedSpec);
+        const next = stageList[stageList.findIndex((item) => item.id === stage) + 1];
+        if (next) {
+          setTab(next.id);
+          setPreview(next.id !== 'tasks');
+          setRevealLine(undefined);
+          formatFailure = (cause) =>
+            `本阶段已确认，但${next.label}生成启动结果尚未确认。可使用生成按钮重试。${specGenerationError(cause)}`;
+          await submitGeneration(next.id, reviewedSpec.revision);
+          return;
+        }
+        const task = firstRunnableTask(reviewedSpec);
+        if (!task) {
+          setGenerationNotice('任务计划已确认。当前没有可自动启动的新任务，请查看依赖和验收状态。');
+          return;
+        }
+        formatFailure = (cause) =>
+          `任务计划已确认，但 ${task.key} 启动结果尚未确认。可使用任务运行按钮重试。${specGenerationError(cause)}`;
+        await submitTask(task.key, reviewedSpec.revision);
+        setGenerationNotice(`任务计划已确认，已启动 ${task.key}。执行进度见专用会话。`);
+      },
+      (cause) => formatFailure(cause),
+    );
+  };
   const openManualDialog = (
     taskKey: string,
     checkKey: string,
@@ -275,7 +330,7 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
   const executionBusy = spec.tasks.some((task) =>
     ['queued', 'running', 'waiting'].includes(task.status),
   );
-  const readonly = Boolean(spec.acceptance) || executionBusy;
+  const readonly = Boolean(spec.acceptance) || executionBusy || sessionBusy;
   const reviewed = spec.reviews[stage]?.revision === spec.revision;
   const generationBlock = generationBlockReason(spec, stage);
   const designCriteria = stage === 'design' ? parseAcceptanceCriteria(draft) : [];
@@ -357,6 +412,7 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
                 role="tab"
                 aria-label={item.label}
                 aria-selected={tab === item.id}
+                disabled={pending}
                 onClick={() => {
                   if (dirty) {
                     setError('请先保存当前编辑，再切换阶段。');
@@ -433,12 +489,12 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
             </Button>
           )}
         </div>
-        {!readonly && (
+        {!spec.acceptance && (
           <div className="flex gap-2">
             <Button
               size="sm"
               variant="outline"
-              disabled={pending || Boolean(generationBlock)}
+              disabled={pending || readonly || Boolean(generationBlock)}
               {...(generationBlock ? { title: generationBlock } : {})}
               onPress={() => void generateDraft()}
             >
@@ -449,7 +505,7 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
             <Button
               size="sm"
               variant="outline"
-              disabled={pending || !dirty || taskDraftInvalid}
+              disabled={pending || readonly || !dirty || taskDraftInvalid}
               onPress={() => void save()}
             >
               <Save size={14} />
@@ -457,20 +513,8 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
             </Button>
             <Button
               size="sm"
-              disabled={pending || dirty || reviewed || taskDraftInvalid}
-              onPress={() =>
-                void mutate(
-                  () =>
-                    reviewSpecStage(
-                      projectId,
-                      specId,
-                      stage,
-                      { expectedRevision: spec.revision },
-                      { silent: true },
-                    ),
-                  specReviewError,
-                )
-              }
+              disabled={pending || readonly || dirty || reviewed || taskDraftInvalid}
+              onPress={confirmStage}
             >
               <Check size={14} />
               {reviewed ? '已确认' : '确认' + stageList.find((item) => item.id === stage)?.label}
@@ -483,6 +527,13 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
           {generationNotice}
         </p>
       )}
+      {!spec.acceptance && sessionBusy && (
+        <p role="status" className="text-xs text-muted-foreground">
+          {activity
+            ? '会话正在排队或执行，操作按钮暂时禁用。完成或停止后自动恢复。'
+            : '正在读取会话状态…'}
+        </p>
+      )}
       {stage === 'tasks' && (
         <>
           {readonly && (
@@ -490,7 +541,7 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
               role="status"
               className="rounded-lg border bg-surface-secondary px-3 py-2 text-xs text-muted-foreground"
             >
-              {spec.acceptance ? '规格已验收，任务计划已冻结。' : '任务执行中，当前任务计划只读。'}
+              {spec.acceptance ? '规格已验收，任务计划已冻结。' : '会话处理中，当前任务计划只读。'}
             </p>
           )}
           <p role="status" className="text-xs text-muted-foreground">
@@ -587,8 +638,8 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
         <TaskExecutionList
           spec={spec}
           canRun={!readonly && !dirty && reviewed}
-          canRecordEvidence={!spec.acceptance}
-          busy={pending}
+          canRecordEvidence={!spec.acceptance && !sessionBusy}
+          busy={pending || sessionBusy}
           onRun={(key) => void runTask(key)}
           onManual={openManualDialog}
         />

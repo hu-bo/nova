@@ -96,6 +96,15 @@ export function taskDependencyError(tasks: readonly Pick<SpecTask, 'key' | 'depe
   return null;
 }
 
+export function firstRunnableTask(spec: Pick<GetSpec200, 'taskPlan' | 'tasks'>) {
+  const statuses = new Map(spec.tasks.map((task) => [task.key, task.status]));
+  return spec.taskPlan.find(
+    (task) =>
+      (statuses.get(task.key) ?? 'not_started') === 'not_started' &&
+      task.dependsOn.every((key) => statuses.get(key) === 'passed'),
+  );
+}
+
 export function passingEvidence(spec: GetSpec200, taskKey: string, checkKey: string) {
   const attemptId = spec.tasks.find((task) => task.key === taskKey)?.attemptId;
   return spec.evidence

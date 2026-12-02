@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { parseAcceptanceCriteria, taskPlanToMarkdown } from '@nova/agent-ui-contracts/spec';
@@ -9,6 +9,7 @@ import { SpecAcceptance } from '@/features/specs/spec-acceptance';
 import { SpecWorkbench } from '@/features/specs/specs-panel';
 import {
   generationBlockReason,
+  firstRunnableTask,
   specGenerationError,
   specReviewError,
   taskDependencyError,
@@ -23,7 +24,20 @@ const api = vi.hoisted(() => ({
   recordSpecEvidence: vi.fn(),
   startSpecTaskAttempt: vi.fn(),
 }));
+const activity = vi.hoisted(() => ({ runState: '', queued: false, available: true }));
 vi.mock('@/api/generated/specs', () => api);
+vi.mock('@/features/conversations', () => ({
+  useConversationSnapshot: () => ({
+    data: activity.available
+      ? {
+          cursor: '0',
+          run: activity.runState ? { state: activity.runState } : null,
+          pendingInputs: activity.queued ? [{ state: 'queued' }] : [],
+        }
+      : undefined,
+  }),
+}));
+vi.mock('@/features/runs', () => ({ useConversationStream: () => ({ projection: null }) }));
 vi.mock('@/features/auth', () => ({
   useIdentity: () => ({ identity: { identityId: 'identity' } }),
 }));
@@ -209,29 +223,38 @@ it('shows carried evidence and immutable acceptance for designs confirmed under 
   expect(screen.queryByText(/Rev|版本/)).toBeNull();
 });
 
-async function openTasks(value: GetSpec200 = spec) {
-  vi.clearAllMocks();
+async function openWorkbench(
+  value: GetSpec200 = spec,
+  stage: 'requirements' | 'design' | 'tasks' = 'tasks',
+) {
+  vi.resetAllMocks();
+  activity.runState = '';
+  activity.queued = false;
+  activity.available = true;
   const current: GetSpec200 = {
     ...value,
     taskPlan: value.taskPlan.map((task) => ({ ...task, designRef: '实现方案 / 导出' })),
   };
   api.getSpec.mockResolvedValue(current);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
+  const workbench = () => (
     <QueryClientProvider client={client}>
       <SpecWorkbench projectId="project" specId="spec" />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const view = render(workbench());
   const user = userEvent.setup();
-  await user.click(await screen.findByRole('tab', { name: '任务' }));
+  const labels = { requirements: '需求', design: '设计', tasks: '任务' };
+  await user.click(await screen.findByRole('tab', { name: labels[stage] }));
+  if (stage !== 'tasks') await user.click(screen.getByRole('button', { name: '编辑 Markdown' }));
   const editor = await screen.findByRole<HTMLTextAreaElement>('textbox', {
-    name: 'tasks Markdown 编辑器',
+    name: stage + ' Markdown 编辑器',
   });
-  return { user, editor, current };
+  return { user, editor, current, refresh: () => view.rerender(workbench()) };
 }
 
 it('edits Tasks only as Markdown, previews command fields, and saves the parsed plan', async () => {
-  const { user, editor, current } = await openTasks();
+  const { user, editor, current } = await openWorkbench();
   expect(screen.queryByRole('button', { name: '任务表单' })).toBeNull();
   expect(editor.value).toBe(taskPlanToMarkdown(current.taskPlan));
   const updated: GetSpec200 = {
@@ -276,7 +299,7 @@ it('edits Tasks only as Markdown, previews command fields, and saves the parsed 
 });
 
 it('keeps invalid Markdown, blocks saving, and requests the error line when clicked', async () => {
-  const { user, editor } = await openTasks();
+  const { user, editor } = await openWorkbench();
   const invalid = editor.value.replace('- Method: manual', '- Method: broken');
   fireEvent.change(editor, { target: { value: invalid } });
   expect(
@@ -302,7 +325,7 @@ it('keeps invalid Markdown, blocks saving, and requests the error line when clic
 });
 
 it('blocks unknown criteria and execution of a locally edited plan', async () => {
-  const { editor } = await openTasks({
+  const { editor } = await openWorkbench({
     ...spec,
     reviews: { ...spec.reviews, tasks: { revision: 2, reviewerId: 'user', reviewedAt: 'now' } },
   });
@@ -322,7 +345,7 @@ it('blocks unknown criteria and execution of a locally edited plan', async () =>
 });
 
 it('retains Markdown after revision conflicts and explicitly reloads the server draft', async () => {
-  const { user, editor, current } = await openTasks();
+  const { user, editor, current } = await openWorkbench();
   const local = editor.value.replace('## T-01 Export', '## T-01 本地修改');
   fireEvent.change(editor, { target: { value: local } });
   api.saveSpecDraft.mockRejectedValue(
@@ -357,14 +380,15 @@ it.each(['running', 'accepted'] as const)(
         revision: 2,
         evidenceIds: [],
       };
-    const { editor } = await openTasks(value);
+    const { editor } = await openWorkbench(value);
     expect(editor.readOnly).toBe(true);
-    expect(screen.queryByRole('button', { name: '保存', exact: true })).toBeNull();
+    const save = screen.queryByRole<HTMLButtonElement>('button', { name: '保存', exact: true });
+    expect(save === null || save.disabled).toBe(true);
   },
 );
 
 it('inserts an editable task template into an empty plan', async () => {
-  const { user, editor } = await openTasks({ ...spec, taskPlan: [], tasks: [] });
+  const { user, editor } = await openWorkbench({ ...spec, taskPlan: [], tasks: [] });
   await user.click(screen.getByText('Markdown 格式说明'));
   await user.click(screen.getByRole('button', { name: '插入任务模板' }));
   expect(editor.value).toContain('## T-01 任务标题');
@@ -372,4 +396,185 @@ it('inserts an editable task template into an empty plan', async () => {
   expect(
     screen.getByRole<HTMLButtonElement>('button', { name: '保存', exact: true }).disabled,
   ).toBe(false);
+});
+
+it.each([
+  { stage: 'requirements', label: '需求', next: 'design', nextLabel: '设计' },
+  { stage: 'design', label: '设计', next: 'tasks', nextLabel: '任务' },
+] as const)(
+  'confirms $stage once and automatically generates $next while locking actions',
+  async ({ stage, label, next, nextLabel }) => {
+    const value: GetSpec200 = { ...spec, reviews: {} };
+    if (stage === 'design')
+      value.reviews.requirements = { revision: 2, reviewerId: 'user', reviewedAt: 'now' };
+    const { user, current } = await openWorkbench(value, stage);
+    const reviewed = {
+      ...current,
+      reviews: {
+        ...current.reviews,
+        [stage]: { revision: 2, reviewerId: 'user', reviewedAt: 'now' },
+      },
+    };
+    const review = Promise.withResolvers<GetSpec200>();
+    api.reviewSpecStage.mockReturnValue(review.promise);
+    api.getSpec.mockResolvedValue(reviewed);
+    api.generateSpecDraft.mockImplementation(async () => {
+      activity.queued = true;
+      return { pendingInputId: 'input', runId: null };
+    });
+    const confirm = screen.getByRole<HTMLButtonElement>('button', { name: '确认' + label });
+    await user.click(confirm);
+    expect(confirm.disabled).toBe(true);
+    await user.click(confirm);
+    expect(api.reviewSpecStage).toHaveBeenCalledTimes(1);
+    expect(api.generateSpecDraft).not.toHaveBeenCalled();
+    await act(async () => review.resolve(reviewed));
+    await waitFor(() =>
+      expect(api.generateSpecDraft).toHaveBeenCalledWith(
+        'project',
+        'spec',
+        { expectedRevision: 2, stage: next },
+        { headers: { 'Idempotency-Key': expect.any(String) } },
+      ),
+    );
+    expect(screen.getByRole('tab', { name: nextLabel }).getAttribute('aria-selected')).toBe('true');
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: '确认' + nextLabel }).disabled,
+    ).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: /生成/ }).disabled).toBe(true);
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: '保存', exact: true }).disabled,
+    ).toBe(true);
+  },
+);
+
+it('starts only the first dependency-ready new task after confirming the plan', async () => {
+  const base = spec.taskPlan[0]!;
+  const value: GetSpec200 = {
+    ...spec,
+    tasks: ['T-01', 'T-02'].map((key) => ({
+      key,
+      status: 'not_started',
+      attemptId: null,
+      runId: null,
+    })),
+    taskPlan: [
+      { ...base, dependsOn: ['T-02'] },
+      { ...base, key: 'T-02', dependsOn: [] },
+    ],
+  };
+  const { user, current } = await openWorkbench(value);
+  const reviewed = {
+    ...current,
+    reviews: { ...current.reviews, tasks: { revision: 2, reviewerId: 'user', reviewedAt: 'now' } },
+  };
+  api.reviewSpecStage.mockResolvedValue(reviewed);
+  api.getSpec.mockResolvedValue(reviewed);
+  api.startSpecTaskAttempt.mockImplementation(async () => {
+    activity.queued = true;
+    return { pendingInputId: 'input', runId: null };
+  });
+  await user.click(screen.getByRole('button', { name: '确认任务' }));
+  await waitFor(() =>
+    expect(api.startSpecTaskAttempt).toHaveBeenCalledWith(
+      'project',
+      'spec',
+      'T-02',
+      { expectedRevision: 2 },
+      { headers: { 'Idempotency-Key': expect.any(String) } },
+    ),
+  );
+  expect(api.startSpecTaskAttempt).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '已确认' }).disabled).toBe(true);
+  expect(
+    firstRunnableTask({
+      ...value,
+      tasks: value.tasks.map((task) => ({ ...task, status: 'needs_verification' })),
+    }),
+  ).toBeUndefined();
+});
+
+it('does not advance after review validation fails and restores the confirm button', async () => {
+  const { user } = await openWorkbench(spec, 'requirements');
+  api.reviewSpecStage.mockRejectedValue(
+    new ApiError(400, 400, '需求为空', undefined, undefined, { reason: 'SPEC_REQUIREMENTS_EMPTY' }),
+  );
+  await user.click(screen.getByRole('button', { name: '确认需求' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('需求内容');
+  await waitFor(() =>
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '确认需求' }).disabled).toBe(
+      false,
+    ),
+  );
+  expect(api.generateSpecDraft).not.toHaveBeenCalled();
+  expect(api.startSpecTaskAttempt).not.toHaveBeenCalled();
+});
+
+it('retains a successful review and reuses the generation intent when starting the next stage fails', async () => {
+  const { user, current } = await openWorkbench(spec, 'requirements');
+  const reviewed = {
+    ...current,
+    reviews: { requirements: { revision: 2, reviewerId: 'user', reviewedAt: 'now' } },
+  };
+  api.reviewSpecStage.mockResolvedValue(reviewed);
+  api.getSpec.mockResolvedValue(reviewed);
+  api.generateSpecDraft.mockRejectedValue(new Error('连接中断'));
+  await user.click(screen.getByRole('button', { name: '确认需求' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('本阶段已确认');
+  const first = api.generateSpecDraft.mock.calls[0];
+  api.generateSpecDraft.mockImplementation(async () => {
+    activity.queued = true;
+    return { pendingInputId: 'input', runId: null };
+  });
+  await user.click(screen.getByRole('button', { name: '重新生成设计' }));
+  await waitFor(() => expect(api.generateSpecDraft).toHaveBeenCalledTimes(2));
+  expect(api.generateSpecDraft.mock.calls[1]).toEqual(first);
+  expect(api.reviewSpecStage).toHaveBeenCalledTimes(1);
+});
+
+it('freezes actions throughout queued, running and waiting states and restores them at a terminal state', async () => {
+  const { editor, refresh } = await openWorkbench();
+  for (const state of ['queued', 'running', 'waiting']) {
+    activity.runState = state;
+    refresh();
+    expect(editor.readOnly).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '确认任务' }).disabled).toBe(true);
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: '重新生成任务' }).disabled).toBe(
+      true,
+    );
+  }
+  activity.runState = 'failed';
+  refresh();
+  expect(editor.readOnly).toBe(false);
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: '确认任务' }).disabled).toBe(false);
+  activity.queued = true;
+  refresh();
+  expect(editor.readOnly).toBe(true);
+  activity.queued = false;
+  activity.available = false;
+  refresh();
+  expect(editor.readOnly).toBe(true);
+});
+
+it('keeps the plan confirmed and retries only the task launch with the same intent after an execution error', async () => {
+  const value: GetSpec200 = { ...spec, tasks: [{ ...spec.tasks[0]!, status: 'not_started' }] };
+  const { user, current } = await openWorkbench(value);
+  const reviewed = {
+    ...current,
+    reviews: { ...current.reviews, tasks: { revision: 2, reviewerId: 'user', reviewedAt: 'now' } },
+  };
+  api.reviewSpecStage.mockResolvedValue(reviewed);
+  api.getSpec.mockResolvedValue(reviewed);
+  api.startSpecTaskAttempt.mockRejectedValue(new Error('连接中断'));
+  await user.click(screen.getByRole('button', { name: '确认任务' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('任务计划已确认');
+  const first = api.startSpecTaskAttempt.mock.calls[0];
+  api.startSpecTaskAttempt.mockImplementation(async () => {
+    activity.queued = true;
+    return { pendingInputId: 'input', runId: null };
+  });
+  await user.click(screen.getByRole('button', { name: '运行任务' }));
+  await waitFor(() => expect(api.startSpecTaskAttempt).toHaveBeenCalledTimes(2));
+  expect(api.startSpecTaskAttempt.mock.calls[1]).toEqual(first);
+  expect(api.reviewSpecStage).toHaveBeenCalledTimes(1);
 });
