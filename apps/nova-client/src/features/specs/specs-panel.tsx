@@ -1,6 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { parseAcceptanceCriteria, specDesignSections } from '@nova/agent-ui-contracts/spec';
+import {
+  parseAcceptanceCriteria,
+  parseTaskPlanMarkdown,
+  specAcceptanceCriteria,
+  specDesignSections,
+  taskPlanToMarkdown,
+} from '@nova/agent-ui-contracts/spec';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
@@ -9,7 +15,6 @@ import {
   FileText,
   Layers3,
   ListChecks,
-  Plus,
   RotateCcw,
   Save,
   ShieldCheck,
@@ -23,15 +28,15 @@ import {
   saveSpecDraft,
   startSpecTaskAttempt,
 } from '@/api/generated/specs';
-import type { GetSpec200, GetSpec200TaskPlanItem } from '@/api/generated/projectsAPI.schemas';
+import type { GetSpec200 } from '@/api/generated/projectsAPI.schemas';
 import { ApiError } from '@/api/api-error';
 import { CommandIntent } from '@/api/command-intent';
 import { queryKeys } from '@/api/query-keys';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { SettingsDialog } from '@/components/ui/dialog';
 import { useIdentity } from '@/features/auth';
 import { MarkdownEditor } from './markdown-editor';
+import { TaskPlanPreview } from './task-plan-preview';
 import { useSpecQuery } from './spec.queries';
 import { SpecAcceptance } from './spec-acceptance';
 import {
@@ -50,7 +55,6 @@ const stageList = [
 ] as const;
 type Tab = (typeof stageList)[number]['id'];
 type Stage = Tab;
-type DraftValue = string | GetSpec200TaskPlanItem[];
 type StepState = 'active' | 'complete' | 'pending';
 const stepStates = {
   active: {
@@ -80,10 +84,10 @@ const taskStates = {
   cancelled: { label: '已取消', className: 'text-muted-foreground' },
   timed_out: { label: '已超时', className: 'text-danger' },
 } satisfies Record<GetSpec200['tasks'][number]['status'], { label: string; className: string }>;
-function draftForStage(spec: GetSpec200, stage: Stage): DraftValue {
+function draftForStage(spec: GetSpec200, stage: Stage): string {
   if (stage === 'requirements') return spec.requirementsMd;
   if (stage === 'design') return spec.designMd ?? '';
-  return spec.taskPlan;
+  return taskPlanToMarkdown(spec.taskPlan);
 }
 function stageHasDraft(spec: GetSpec200, stage: Stage) {
   if (stage === 'requirements') return spec.requirementsMd.trim().length > 0;
@@ -91,7 +95,13 @@ function stageHasDraft(spec: GetSpec200, stage: Stage) {
   return spec.taskPlan.length > 0;
 }
 /** 替代 window.prompt（部分环境不可用且无法测试）。 */
-type EvidenceDialog = { kind: 'manual'; taskKey: string; checkKey: string; attemptId: string; passed: boolean };
+type EvidenceDialog = {
+  kind: 'manual';
+  taskKey: string;
+  checkKey: string;
+  attemptId: string;
+  passed: boolean;
+};
 const evidenceDialogCopy = {
   manualPassed: { title: '记录人工复核', hint: '通过说明（可留空）', required: false },
   manualFailed: { title: '记录人工复核', hint: '未通过原因（必填）', required: true },
@@ -99,17 +109,8 @@ const evidenceDialogCopy = {
 function evidenceDialogKey(dialog: EvidenceDialog): keyof typeof evidenceDialogCopy {
   return dialog.passed ? 'manualPassed' : 'manualFailed';
 }
-const stable = (value: unknown) => JSON.stringify(value);
 const errorText = (error: unknown) =>
   error instanceof Error ? error.message : '操作失败，请重试。';
-const newTask = (index: number): GetSpec200TaskPlanItem => ({
-  key: `T-${String(index).padStart(2, '0')}`,
-  title: '',
-  objective: '',
-  dependsOn: [],
-  designRef: '',
-  checks: [{ key: 'C-01', criterionIds: [], label: '', method: { kind: 'manual' } }],
-});
 
 export function SpecWorkbench({ projectId, specId }: { projectId: string; specId: string }) {
   const current = useSpecQuery(projectId, specId);
@@ -117,7 +118,8 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
   const [tab, setTab] = useState<Tab>('requirements');
   const stage: Stage = tab;
   const [preview, setPreview] = useState(true);
-  const [draft, setDraft] = useState<DraftValue>('');
+  const [draft, setDraft] = useState('');
+  const [revealLine, setRevealLine] = useState<{ line: number }>();
   const [baseRevision, setBaseRevision] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [conflict, setConflict] = useState(false);
@@ -131,6 +133,22 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
   const client = useQueryClient();
   const { identity } = useIdentity();
   const serverDraft = useMemo(() => (spec ? draftForStage(spec, stage) : ''), [spec, stage]);
+  const taskDraft = useMemo(
+    () => (stage === 'tasks' ? parseTaskPlanMarkdown(draft) : null),
+    [draft, stage],
+  );
+  let taskValidationError: string | null = null;
+  if (taskDraft && !taskDraft.issues.length) {
+    taskValidationError =
+      taskDesignRefError(taskDraft.tasks) ?? taskDependencyError(taskDraft.tasks);
+    const criteria = new Set(spec ? specAcceptanceCriteria(spec).map(({ id }) => id) : []);
+    const unknown = taskDraft.tasks
+      .flatMap((task) => task.checks.flatMap((check) => check.criterionIds))
+      .find((id) => !criteria.has(id));
+    if (unknown && !taskValidationError)
+      taskValidationError = `验收编号 ${unknown} 不在当前设计验收标准中。`;
+  }
+  const taskDraftInvalid = Boolean(taskDraft?.issues.length || taskValidationError);
   useEffect(() => {
     if (!spec || dirty) return;
     setDraft(serverDraft);
@@ -140,9 +158,9 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
   useEffect(() => {
     setGenerationNotice('');
   }, [spec?.revision]);
-  const updateDraft = (value: DraftValue) => {
+  const updateDraft = (value: string) => {
     setDraft(value);
-    setDirty(stable(value) !== stable(serverDraft));
+    setDirty(value !== serverDraft);
     setError('');
   };
   async function mutate(action: () => Promise<unknown>, formatError = errorText) {
@@ -170,18 +188,22 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
     }
   }
   const save = () => {
-    if (stage === 'tasks') {
-      const missing = taskDesignRefError(Array.isArray(draft) ? draft : []);
-      if (missing) {
-        setError(missing);
-        return;
-      }
-    }
+    if (taskDraftInvalid) return;
     void mutate(async () => {
+      // API optional fields must be omitted, rather than explicitly sent as undefined.
+      const tasks = taskDraft?.tasks.map(({ designRef, checks, ...task }) => ({
+        ...task,
+        ...(designRef === undefined ? {} : { designRef }),
+        checks: checks.map((check) => {
+          if (check.method.kind === 'manual') return { ...check, method: check.method };
+          const { cwd, ...method } = check.method;
+          return { ...check, method: { ...method, ...(cwd === undefined ? {} : { cwd }) } };
+        }),
+      }));
       const result = await saveSpecDraft(projectId, specId, {
         expectedRevision: baseRevision,
         stage,
-        content: draft,
+        content: tasks ?? draft,
       });
       client.setQueryData(queryKeys.specs.detail(identity!.identityId, specId), result);
       setDraft(draftForStage(result, stage));
@@ -256,29 +278,29 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
   const readonly = Boolean(spec.acceptance) || executionBusy;
   const reviewed = spec.reviews[stage]?.revision === spec.revision;
   const generationBlock = generationBlockReason(spec, stage);
-  const designCriteria =
-    stage === 'design' && typeof draft === 'string' ? parseAcceptanceCriteria(draft) : [];
+  const designCriteria = stage === 'design' ? parseAcceptanceCriteria(draft) : [];
   const emptyDraftHint =
     stage === 'design'
       ? `设计文档包含${specDesignSections.join('、')}。可在会话中生成设计，也可直接编辑 Markdown。`
       : '在右侧会话中与 Agent 讨论并生成需求，也可以直接编辑 Markdown。';
   const dialogCopy = evidenceDialog ? evidenceDialogCopy[evidenceDialogKey(evidenceDialog)] : null;
   let content: ReactNode;
-  if (stage === 'tasks')
-    content = (
-      <TaskPlanEditor
-        value={Array.isArray(draft) ? draft : spec.taskPlan}
-        onChange={updateDraft}
-        readonly={readonly}
-      />
+  if (stage === 'tasks' && preview)
+    content = taskDraftInvalid ? (
+      <p className="rounded-xl border border-dashed p-5 text-sm text-muted-foreground">
+        修正草稿中的问题后，这里会显示解析后的任务。当前输入已保留。
+      </p>
+    ) : (
+      <TaskPlanPreview tasks={taskDraft?.tasks ?? []} />
     );
   else if (!preview)
     content = (
       <MarkdownEditor
         resetKey={specId + ':' + stage + ':' + spec.revision}
         label={stage + ' Markdown 编辑器'}
-        value={typeof draft === 'string' ? draft : ''}
-        readonly={readonly}
+        value={draft}
+        readonly={readonly || pending}
+        revealLine={revealLine}
         highlightAcceptance={stage === 'design'}
         onChange={updateDraft}
       />
@@ -302,12 +324,20 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
             ),
           }}
         >
-          {typeof draft === 'string' && draft.trim() ? draft : emptyDraftHint}
+          {draft.trim() ? draft : emptyDraftHint}
         </ReactMarkdown>
       </article>
     );
   return (
-    <div className="min-w-0 space-y-5">
+    <div
+      className="min-w-0 space-y-5"
+      onKeyDown={(event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+          event.preventDefault();
+          if (dirty && !readonly && !pending && !taskDraftInvalid) save();
+        }
+      }}
+    >
       <ol
         role="tablist"
         aria-label="需求到验收流程"
@@ -333,7 +363,8 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
                     return;
                   }
                   setTab(item.id);
-                  setPreview(true);
+                  setPreview(item.id !== 'tasks');
+                  setRevealLine(undefined);
                   setError('');
                   setGenerationNotice('');
                 }}
@@ -373,54 +404,77 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
       </ol>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          {stage !== 'tasks' && (
+          {stage === 'tasks' ? (
+            <div
+              role="group"
+              aria-label="任务编辑方式"
+              className="flex gap-1 rounded-lg bg-surface-tertiary p-1"
+            >
+              <Button
+                variant={preview ? 'ghost' : 'secondary'}
+                size="sm"
+                aria-pressed={!preview}
+                onPress={() => setPreview(false)}
+              >
+                编辑 Markdown
+              </Button>
+              <Button
+                variant={preview ? 'secondary' : 'ghost'}
+                size="sm"
+                aria-pressed={preview}
+                onPress={() => setPreview(true)}
+              >
+                解析预览
+              </Button>
+            </div>
+          ) : (
             <Button variant="ghost" size="sm" onPress={() => setPreview(!preview)}>
               {preview ? '编辑 Markdown' : '预览'}
             </Button>
           )}
         </div>
-          {!readonly && (
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={pending || Boolean(generationBlock)}
-                {...(generationBlock ? { title: generationBlock } : {})}
-                onPress={() => void generateDraft()}
-              >
-                <Sparkles size={14} />
-                {(stageHasDraft(spec, stage) ? '重新生成' : '生成') +
-                  stageList.find((item) => item.id === stage)?.label}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={pending || !dirty}
-                onPress={() => void save()}
-              >
-                <Save size={14} />
-                保存
-              </Button>
-              <Button
-                size="sm"
-                disabled={pending || dirty || reviewed}
-                onPress={() =>
-                  void mutate(
-                    () =>
-                      reviewSpecStage(
-                        projectId,
-                        specId,
-                        stage,
-                        { expectedRevision: spec.revision },
-                        { silent: true },
-                      ),
-                    specReviewError,
-                  )
-                }
-              >
-                <Check size={14} />
-                {reviewed ? '已确认' : '确认' + stageList.find((item) => item.id === stage)?.label}
-              </Button>
+        {!readonly && (
+          <div className="flex gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={pending || Boolean(generationBlock)}
+              {...(generationBlock ? { title: generationBlock } : {})}
+              onPress={() => void generateDraft()}
+            >
+              <Sparkles size={14} />
+              {(stageHasDraft(spec, stage) ? '重新生成' : '生成') +
+                stageList.find((item) => item.id === stage)?.label}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={pending || !dirty || taskDraftInvalid}
+              onPress={() => void save()}
+            >
+              <Save size={14} />
+              保存
+            </Button>
+            <Button
+              size="sm"
+              disabled={pending || dirty || reviewed || taskDraftInvalid}
+              onPress={() =>
+                void mutate(
+                  () =>
+                    reviewSpecStage(
+                      projectId,
+                      specId,
+                      stage,
+                      { expectedRevision: spec.revision },
+                      { silent: true },
+                    ),
+                  specReviewError,
+                )
+              }
+            >
+              <Check size={14} />
+              {reviewed ? '已确认' : '确认' + stageList.find((item) => item.id === stage)?.label}
+            </Button>
           </div>
         )}
       </div>
@@ -429,7 +483,94 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
           {generationNotice}
         </p>
       )}
+      {stage === 'tasks' && (
+        <>
+          {readonly && (
+            <p
+              role="status"
+              className="rounded-lg border bg-surface-secondary px-3 py-2 text-xs text-muted-foreground"
+            >
+              {spec.acceptance ? '规格已验收，任务计划已冻结。' : '任务执行中，当前任务计划只读。'}
+            </p>
+          )}
+          <p role="status" className="text-xs text-muted-foreground">
+            {taskDraftInvalid
+              ? '草稿需要修正，输入已保留。'
+              : `解析成功 · ${taskDraft?.tasks.length ?? 0} 个任务 · ${taskDraft?.tasks.reduce((count, task) => count + task.checks.length, 0) ?? 0} 项检查`}
+            {dirty ? ' · 有未保存的修改' : ' · 已保存'}
+          </p>
+          {taskDraftInvalid && (
+            <div
+              role="alert"
+              className="rounded-lg border border-danger/30 p-3 text-xs text-danger"
+            >
+              {taskValidationError && <p>{taskValidationError}</p>}
+              <ul className="space-y-1">
+                {taskDraft?.issues.map((issue, index) => (
+                  <li key={index}>
+                    <button
+                      type="button"
+                      className="text-left underline underline-offset-2"
+                      onClick={() => {
+                        setPreview(false);
+                        setRevealLine({ line: issue.line });
+                      }}
+                    >
+                      第 {issue.line} 行：{issue.message}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
       {content}
+      {stage === 'tasks' && !preview && (
+        <details className="text-xs text-muted-foreground">
+          <summary className="cursor-pointer text-foreground">Markdown 格式说明</summary>
+          <p className="mt-2">
+            <code>## T-01 任务标题</code> 定义任务；<code>Design ref</code> 写设计引用，
+            <code>Depends on</code> 写依赖（无依赖用 None）。<code>### Objective</code> 下写目标，
+            <code>### Checks</code> 下用 <code>#### C-01 检查说明</code> 定义检查。
+          </p>
+          <p className="mt-2">
+            <code>Covers</code> 写 AC-01 形式的验收编号，<code>Method</code> 支持 manual /
+            command。命令检查用 <code>Command</code>、<code>Args</code> 和可选的 <code>Cwd</code>
+            ；Args 使用字符串数组，保留含空格参数的边界。执行结果由验收证据决定。
+          </p>
+          {!readonly && !taskDraftInvalid && !taskDraft?.tasks.length && (
+            <Button
+              className="mt-2"
+              size="sm"
+              variant="outline"
+              onPress={() =>
+                updateDraft(
+                  taskPlanToMarkdown([
+                    {
+                      key: 'T-01',
+                      title: '任务标题',
+                      objective: '描述本任务的预期结果。',
+                      dependsOn: [],
+                      designRef: '设计文档 / 对应章节',
+                      checks: [
+                        {
+                          key: 'C-01',
+                          criterionIds: [],
+                          label: '描述可验证的预期结果',
+                          method: { kind: 'manual' },
+                        },
+                      ],
+                    },
+                  ]),
+                )
+              }
+            >
+              插入任务模板
+            </Button>
+          )}
+        </details>
+      )}
       {designCriteria.length > 0 && (
         <div className="flex flex-wrap gap-2" aria-label="设计验收标准">
           {designCriteria.map((criterion) => (
@@ -445,7 +586,7 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
       {stage === 'tasks' && (
         <TaskExecutionList
           spec={spec}
-          canRun={!readonly && reviewed}
+          canRun={!readonly && !dirty && reviewed}
           canRecordEvidence={!spec.acceptance}
           busy={pending}
           onRun={(key) => void runTask(key)}
@@ -473,6 +614,7 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
               setBaseRevision(spec.revision);
               setDirty(false);
               setConflict(false);
+              setError('');
             }}
           >
             <RotateCcw size={13} />
@@ -484,7 +626,10 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
         <div className="flex justify-end">
           <Button
             disabled={
-              pending || !spec.tasks.length || spec.tasks.some((task) => task.status !== 'passed')
+              pending ||
+              dirty ||
+              !spec.tasks.length ||
+              spec.tasks.some((task) => task.status !== 'passed')
             }
             onPress={() =>
               void mutate(() => acceptSpec(projectId, specId, { expectedRevision: spec.revision }))
@@ -536,297 +681,6 @@ export function SpecWorkbench({ projectId, specId }: { projectId: string; specId
   );
 }
 
-function TaskPlanEditor({
-  value,
-  onChange,
-  readonly,
-}: {
-  value: GetSpec200TaskPlanItem[];
-  onChange: (value: DraftValue) => void;
-  readonly: boolean;
-}) {
-  const replaceTask = (index: number, update: Partial<GetSpec200TaskPlanItem>) =>
-    onChange(value.map((task, position) => (position === index ? { ...task, ...update } : task)));
-  const addTask = () => onChange([...value, newTask(value.length + 1)]);
-  const dependencyError = taskDependencyError(value);
-  return (
-    <div className="mt-3 space-y-3">
-      {dependencyError && (
-        <p role="alert" className="rounded-lg border border-danger/30 p-3 text-xs text-danger">
-          {dependencyError}
-        </p>
-      )}
-      {!value.length && (
-        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-          还没有任务。至少添加一个任务并覆盖每条验收条件。
-        </p>
-      )}
-      {value.map((task, taskIndex) => (
-        <fieldset
-          key={taskIndex}
-          disabled={readonly}
-          className="min-w-0 space-y-3 rounded-xl border p-3 disabled:opacity-70"
-        >
-          <legend className="px-1 text-xs font-semibold">{task.key}</legend>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <label className="text-xs text-muted-foreground">
-              任务 ID
-              <Input
-                className="mt-1"
-                value={task.key}
-                onChange={(event) => replaceTask(taskIndex, { key: event.target.value })}
-              />
-            </label>
-            <label className="text-xs text-muted-foreground">
-              标题
-              <Input
-                className="mt-1"
-                value={task.title}
-                onChange={(event) => replaceTask(taskIndex, { title: event.target.value })}
-              />
-            </label>
-          </div>
-          <label className="block text-xs text-muted-foreground">
-            目标
-            <textarea
-              className="mt-1 min-h-20 w-full rounded-lg border bg-surface px-3 py-2 text-sm text-foreground"
-              value={task.objective}
-              onChange={(event) => replaceTask(taskIndex, { objective: event.target.value })}
-            />
-          </label>
-          <label className="block text-xs text-muted-foreground">
-            设计引用（本任务实现设计文档的哪部分）
-            <Input
-              className="mt-1"
-              value={task.designRef ?? ''}
-              onChange={(event) => replaceTask(taskIndex, { designRef: event.target.value })}
-              placeholder="例如：设计 §3 状态机 / §4.1 可暂停计时"
-            />
-          </label>
-          <label className="block text-xs text-muted-foreground">
-            依赖任务 ID（逗号分隔）
-            <Input
-              className="mt-1"
-              value={task.dependsOn.join(', ')}
-              onChange={(event) =>
-                replaceTask(taskIndex, {
-                  dependsOn: event.target.value
-                    .split(',')
-                    .map((item) => item.trim())
-                    .filter(Boolean),
-                })
-              }
-              placeholder="例如：T-01"
-            />
-          </label>
-          <div className="space-y-2 border-t pt-3">
-            <p className="text-xs font-medium">验收检查</p>
-            {task.checks.map((check, checkIndex) => (
-              <div
-                key={checkIndex}
-                className="grid gap-2 rounded-lg bg-muted/20 p-3 sm:grid-cols-2"
-              >
-                <label className="text-xs text-muted-foreground">
-                  检查 ID
-                  <Input
-                    className="mt-1"
-                    value={check.key}
-                    onChange={(event) =>
-                      replaceTask(taskIndex, {
-                        checks: task.checks.map((item, index) =>
-                          index === checkIndex ? { ...item, key: event.target.value } : item,
-                        ),
-                      })
-                    }
-                  />
-                </label>
-                <label className="text-xs text-muted-foreground">
-                  说明
-                  <Input
-                    className="mt-1"
-                    value={check.label}
-                    onChange={(event) =>
-                      replaceTask(taskIndex, {
-                        checks: task.checks.map((item, index) =>
-                          index === checkIndex ? { ...item, label: event.target.value } : item,
-                        ),
-                      })
-                    }
-                  />
-                </label>
-                <label className="text-xs text-muted-foreground">
-                  覆盖验收条件（AC-01, AC-02）
-                  <Input
-                    className="mt-1"
-                    value={check.criterionIds.join(', ')}
-                    onChange={(event) =>
-                      replaceTask(taskIndex, {
-                        checks: task.checks.map((item, index) =>
-                          index === checkIndex
-                            ? {
-                                ...item,
-                                criterionIds: event.target.value
-                                  .split(',')
-                                  .map((id) => id.trim())
-                                  .filter(Boolean),
-                              }
-                            : item,
-                        ),
-                      })
-                    }
-                  />
-                </label>
-                <label className="text-xs text-muted-foreground">
-                  验证方式
-                  <select
-                    className="mt-1 w-full rounded-lg border bg-surface px-3 py-2 text-sm"
-                    value={check.method.kind}
-                    onChange={(event) =>
-                      replaceTask(taskIndex, {
-                        checks: task.checks.map((item, index) => {
-                          if (index !== checkIndex) return item;
-                          return {
-                            ...item,
-                            method:
-                              event.target.value === 'command'
-                                ? { kind: 'command', command: '', args: [] }
-                                : { kind: 'manual' },
-                          };
-                        }),
-                      })
-                    }
-                  >
-                    <option value="manual">人工检查</option>
-                    <option value="command">命令</option>
-                  </select>
-                </label>
-                {check.method.kind === 'command' && (
-                  <>
-                    <label className="text-xs text-muted-foreground">
-                      命令
-                      <Input
-                        className="mt-1 font-mono"
-                        value={check.method.command}
-                        onChange={(event) =>
-                          replaceTask(taskIndex, {
-                            checks: task.checks.map((item, index) =>
-                              index === checkIndex
-                                ? {
-                                    ...item,
-                                    method: { ...check.method, command: event.target.value },
-                                  }
-                                : item,
-                            ),
-                          })
-                        }
-                      />
-                    </label>
-                    <label className="text-xs text-muted-foreground">
-                      参数（每行一个）
-                      <textarea
-                        className="mt-1 min-h-16 w-full rounded-lg border bg-surface px-3 py-2 font-mono text-xs"
-                        value={check.method.args.join('\n')}
-                        onChange={(event) =>
-                          replaceTask(taskIndex, {
-                            checks: task.checks.map((item, index) =>
-                              index === checkIndex
-                                ? {
-                                    ...item,
-                                    method: {
-                                      ...check.method,
-                                      args: event.target.value.split('\n'),
-                                    },
-                                  }
-                                : item,
-                            ),
-                          })
-                        }
-                      />
-                    </label>
-                    <label className="text-xs text-muted-foreground">
-                      工作目录（可选）
-                      <Input
-                        className="mt-1 font-mono"
-                        value={check.method.cwd ?? ''}
-                        onChange={(event) =>
-                          replaceTask(taskIndex, {
-                            checks: task.checks.map((item) => {
-                              if (item !== check) return item;
-                              return {
-                                ...item,
-                                method: {
-                                  kind: 'command',
-                                  command:
-                                    check.method.kind === 'command' ? check.method.command : '',
-                                  args: check.method.kind === 'command' ? check.method.args : [],
-                                  ...(event.target.value ? { cwd: event.target.value } : {}),
-                                },
-                              };
-                            }),
-                          })
-                        }
-                      />
-                    </label>
-                  </>
-                )}
-                {task.checks.length > 1 && (
-                  <Button
-                    className="justify-self-start"
-                    variant="ghost"
-                    size="sm"
-                    onPress={() =>
-                      replaceTask(taskIndex, {
-                        checks: task.checks.filter((_, index) => index !== checkIndex),
-                      })
-                    }
-                  >
-                    移除检查
-                  </Button>
-                )}
-              </div>
-            ))}
-            <Button
-              variant="outline"
-              size="sm"
-              onPress={() =>
-                replaceTask(taskIndex, {
-                  checks: [
-                    ...task.checks,
-                    {
-                      key: `C-${String(task.checks.length + 1).padStart(2, '0')}`,
-                      criterionIds: [],
-                      label: '',
-                      method: { kind: 'manual' },
-                    },
-                  ],
-                })
-              }
-            >
-              <Plus size={13} />
-              添加检查
-            </Button>
-          </div>
-          {value.length > 1 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onPress={() => onChange(value.filter((_, index) => index !== taskIndex))}
-            >
-              移除任务
-            </Button>
-          )}
-        </fieldset>
-      ))}
-      {!readonly && (
-        <Button variant="outline" onPress={addTask}>
-          <Plus size={14} />
-          添加任务
-        </Button>
-      )}
-    </div>
-  );
-}
-
 function TaskExecutionList({
   spec,
   canRun,
@@ -847,9 +701,7 @@ function TaskExecutionList({
     <div className="mt-5 space-y-3 border-t pt-4">
       {spec.taskPlan.map((task) => {
         const status = spec.tasks.find((item) => item.key === task.key);
-        const active = ['queued', 'running', 'waiting'].includes(
-          status?.status ?? '',
-        );
+        const active = ['queued', 'running', 'waiting'].includes(status?.status ?? '');
         const unmet = task.dependsOn.filter(
           (key) => spec.tasks.find((item) => item.key === key)?.status !== 'passed',
         );

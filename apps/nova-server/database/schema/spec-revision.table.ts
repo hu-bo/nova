@@ -4,21 +4,8 @@ import { userIdColumn } from "./user-id.js";
 import type { users } from "./user.table.js";
 import type { specTaskAttempts } from "./spec-task-attempt.table.js";
 
-export type SpecTaskCheck = {
-  key: string;
-  criterionIds: string[];
-  label: string;
-  method: { kind: "manual" } | { kind: "command"; command: string; args: string[]; cwd?: string | undefined };
-};
-export type SpecTask = {
-  key: string;
-  title: string;
-  objective: string;
-  dependsOn: string[];
-  /** 设计文档章节引用；新计划必填（validateTaskPlan 强制），历史数据可缺省。 */
-  designRef?: string | undefined;
-  checks: SpecTaskCheck[];
-};
+import type { SpecTask } from "@nova/agent-ui-contracts/spec";
+export type { SpecTask, SpecTaskCheck } from "@nova/agent-ui-contracts/spec";
 export type SpecReview = { revision: number; sourceRevision?: number; reviewerId: string; reviewedAt: string; criteriaSource?: "design" };
 export type SpecEvidence = {
   id: string;

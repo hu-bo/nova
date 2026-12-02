@@ -13,7 +13,9 @@ const acceptanceHighlights = ViewPlugin.fromClass(
     mark(view: EditorView) {
       return Decoration.set(
         parseAcceptanceCriteria(view.state.doc.toString()).map((criterion) =>
-          Decoration.line({ class: 'cm-ac-heading' }).range(view.state.doc.lineAt(criterion.from).from),
+          Decoration.line({ class: 'cm-ac-heading' }).range(
+            view.state.doc.lineAt(criterion.from).from,
+          ),
         ),
       );
     }
@@ -55,6 +57,7 @@ export function MarkdownEditor({
   resetKey,
   readonly = false,
   highlightAcceptance = false,
+  revealLine,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -62,6 +65,7 @@ export function MarkdownEditor({
   resetKey: string;
   readonly?: boolean;
   highlightAcceptance?: boolean;
+  revealLine?: { line: number } | undefined;
 }) {
   const parent = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -100,6 +104,19 @@ export function MarkdownEditor({
     if (current !== value)
       editor.dispatch({ changes: { from: 0, to: current.length, insert: value } });
   }, [value, resetKey]);
+
+  useEffect(() => {
+    const editor = view.current;
+    if (!editor || !revealLine) return;
+    const line = editor.state.doc.line(
+      Math.min(editor.state.doc.lines, Math.max(1, revealLine.line)),
+    );
+    editor.dispatch({
+      selection: { anchor: line.from, head: line.to },
+      effects: EditorView.scrollIntoView(line.from, { y: 'center' }),
+    });
+    editor.focus();
+  }, [revealLine, resetKey]);
 
   return <div ref={parent} className="overflow-hidden rounded-xl border bg-surface" />;
 }

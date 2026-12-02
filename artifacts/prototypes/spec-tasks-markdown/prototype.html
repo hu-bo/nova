@@ -1,0 +1,978 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Spec · Tasks Markdown 编辑原型</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        color-scheme: light;
+        --accent: #4f39f6;
+        --text: #17202d;
+        --muted: #596878;
+        --border: #dfe5eb;
+        --soft: #f3f1ff;
+        --danger: #ad263d;
+        --success: #176b4e;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #f8fafb;
+        color: var(--text);
+        font:
+          14px/1.6 system-ui,
+          "Microsoft YaHei",
+          sans-serif;
+      }
+      button,
+      textarea,
+      select {
+        font: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:disabled {
+        cursor: default;
+        opacity: 0.45;
+      }
+      button:not(:disabled):active {
+        transform: translateY(1px);
+      }
+      :focus-visible {
+        outline: 3px solid #b6acff;
+        outline-offset: 3px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .prototype-bar {
+        background: #eeecff;
+        padding: 8px 24px;
+        font-size: 12px;
+        color: #4534a0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      .prototype-bar label {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      select {
+        background: white;
+        color: var(--text);
+        border: 1px solid #c9c1fa;
+        border-radius: 6px;
+        padding: 4px 8px;
+      }
+      header {
+        background: white;
+        border-bottom: 1px solid var(--border);
+        padding: 18px 24px;
+      }
+      .header-inner {
+        max-width: 920px;
+        margin: auto;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .brand {
+        display: grid;
+        place-items: center;
+        border-radius: 9px;
+        background: var(--soft);
+        color: var(--accent);
+        width: 34px;
+        height: 34px;
+        font-weight: 750;
+        font-size: 18px;
+      }
+      h1 {
+        font-size: 15px;
+        margin: 0;
+        font-weight: 650;
+      }
+      .subtitle {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .revision {
+        margin-left: auto;
+        font-size: 12px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      main {
+        max-width: 968px;
+        margin: auto;
+        padding: 24px;
+      }
+      .steps {
+        display: flex;
+        list-style: none;
+        padding: 8px;
+        margin: 0 0 22px;
+        background: white;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+      }
+      .steps li {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        flex: 1;
+        padding: 10px;
+        border-radius: 8px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .step-icon {
+        display: grid;
+        place-items: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: #ecf5f0;
+        color: var(--success);
+        font-size: 13px;
+      }
+      .steps small {
+        display: block;
+        font-size: 10px;
+      }
+      .steps .current {
+        background: var(--soft);
+        color: var(--accent);
+      }
+      .current .step-icon {
+        background: var(--accent);
+        color: white;
+      }
+      .toolbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+      .modes {
+        display: inline-flex;
+        gap: 3px;
+        background: #eef0f4;
+        border-radius: 8px;
+        padding: 3px;
+      }
+      .modes button {
+        border: 0;
+        padding: 6px 12px;
+        background: transparent;
+        color: var(--muted);
+        border-radius: 6px;
+        font-size: 12px;
+        min-height: 34px;
+      }
+      .modes button[aria-pressed="true"] {
+        background: white;
+        color: var(--accent);
+        box-shadow: 0 1px 3px #17202d12;
+        font-weight: 600;
+      }
+      .modes button:hover {
+        color: var(--accent);
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+      }
+      .btn {
+        min-height: 34px;
+        padding: 5px 13px;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        background: white;
+        color: var(--text);
+        font-size: 12px;
+      }
+      .btn:hover:not(:disabled) {
+        background: #f6f6fb;
+        border-color: #b4a9ef;
+      }
+      .btn.primary {
+        border-color: var(--accent);
+        background: var(--accent);
+        color: white;
+      }
+      .btn.primary:hover:not(:disabled) {
+        background: #412bdf;
+      }
+      .status-row {
+        display: flex;
+        gap: 10px;
+        justify-content: space-between;
+        align-items: center;
+        margin: 12px 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      #parse-status {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+      .status-dot {
+        width: 6px;
+        height: 6px;
+        background: var(--success);
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+      .invalid .status-dot {
+        background: var(--danger);
+      }
+      .invalid {
+        color: var(--danger);
+      }
+      .dirty {
+        color: #946010;
+      }
+      .editor-shell {
+        background: white;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      .file-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--border);
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .file-name {
+        font:
+          12px ui-monospace,
+          Consolas,
+          monospace;
+        color: var(--text);
+      }
+      textarea#markdown {
+        display: block;
+        width: 100%;
+        min-height: 440px;
+        height: 52vh;
+        resize: vertical;
+        border: 0;
+        padding: 18px 20px;
+        background: white;
+        color: #344056;
+        line-height: 1.8;
+        font:
+          13px/1.8 ui-monospace,
+          Consolas,
+          "Microsoft YaHei",
+          monospace;
+        tab-size: 2;
+      }
+      textarea#markdown:focus {
+        outline: 2px solid #b6acff;
+        outline-offset: -2px;
+      }
+      textarea:read-only {
+        background: #f7f8fb !important;
+      }
+      .editor-footer {
+        border-top: 1px solid #eef0f4;
+        padding: 8px 16px;
+        font-size: 11px;
+        color: var(--muted);
+        display: flex;
+        justify-content: space-between;
+        gap: 10px;
+      }
+      .notice {
+        border: 1px solid #d8d0ff;
+        background: var(--soft);
+        padding: 10px 14px;
+        border-radius: 8px;
+        font-size: 12px;
+        margin-bottom: 14px;
+      }
+      .error-box {
+        border: 1px solid #f0c2ca;
+        background: #fff6f7;
+        border-radius: 9px;
+        padding: 12px 15px;
+        margin: 12px 0;
+        color: var(--danger);
+        font-size: 12px;
+      }
+      .error-box ul {
+        padding-left: 20px;
+        margin: 4px 0 0;
+      }
+      .error-box button {
+        border: 0;
+        padding: 3px 0;
+        background: none;
+        color: inherit;
+        text-align: left;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+      .help {
+        border-bottom: 1px solid var(--border);
+        padding: 13px 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      summary {
+        cursor: pointer;
+        color: var(--text);
+        width: fit-content;
+      }
+      .help p {
+        margin: 10px 0;
+      }
+      code {
+        font:
+          12px ui-monospace,
+          Consolas,
+          monospace;
+        overflow-wrap: anywhere;
+      }
+      .task {
+        background: white;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 18px;
+        margin-bottom: 12px;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .task-heading {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        margin-bottom: 12px;
+      }
+      .task-key {
+        color: var(--accent);
+        background: var(--soft);
+        padding: 2px 7px;
+        border-radius: 5px;
+        font:
+          12px/1.8 ui-monospace,
+          Consolas,
+          monospace;
+        flex-shrink: 0;
+      }
+      .task h3 {
+        margin: 0;
+        font-size: 14px;
+      }
+      .task p {
+        margin: 8px 0 12px;
+        font-size: 13px;
+        white-space: pre-wrap;
+      }
+      .metadata {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px 18px;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .checks {
+        margin-top: 15px;
+        border-top: 1px solid #eef0f4;
+        padding-top: 12px;
+      }
+      .check {
+        padding: 8px 0;
+        font-size: 12px;
+      }
+      .check-title {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: baseline;
+      }
+      .check-method {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .command {
+        margin-top: 6px;
+        background: #f6f7fa;
+        padding: 8px 10px;
+        border-radius: 6px;
+      }
+      .command div + div {
+        margin-top: 4px;
+      }
+      .empty {
+        padding: 32px 20px;
+        border: 1px dashed var(--border);
+        background: white;
+        color: var(--muted);
+        border-radius: 10px;
+        text-align: center;
+        font-size: 13px;
+      }
+      .execution {
+        margin-top: 22px;
+        border-top: 1px solid var(--border);
+        padding-top: 18px;
+      }
+      h2 {
+        font-size: 13px;
+        margin: 0 0 10px;
+      }
+      .execution-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 0;
+        border-bottom: 1px solid #e8edf2;
+        font-size: 12px;
+      }
+      .execution-title {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .execution-row small {
+        color: var(--muted);
+      }
+      .footnote {
+        font-size: 11px;
+        color: var(--muted);
+        margin-top: 12px;
+      }
+      @media (max-width: 600px) {
+        .prototype-bar {
+          padding: 8px 12px;
+          align-items: flex-start;
+          flex-direction: column;
+          gap: 4px;
+        }
+        header {
+          padding: 14px 12px;
+        }
+        main {
+          padding: 16px 12px;
+        }
+        .steps li {
+          gap: 7px;
+          padding: 8px 4px;
+          font-size: 12px;
+        }
+        .steps small {
+          display: none;
+        }
+        .step-icon {
+          width: 24px;
+          height: 24px;
+        }
+        .toolbar {
+          gap: 10px;
+        }
+        .modes {
+          width: 100%;
+        }
+        .modes button {
+          flex: 1;
+        }
+        .actions {
+          margin-left: auto;
+        }
+        .status-row {
+          align-items: flex-start;
+        }
+        textarea#markdown {
+          padding: 14px;
+          min-height: 390px;
+          font-size: 12px;
+        }
+        .task {
+          padding: 14px;
+        }
+        .execution-row {
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="prototype-bar">
+      <span>交互原型 · 仅演示 Tasks 编辑、解析与保存反馈，未连接服务端</span>
+      <label for="demo-state"
+        >查看状态
+        <select id="demo-state">
+          <option value="editing">可编辑</option>
+          <option value="running">执行中</option>
+          <option value="accepted">已验收</option>
+        </select></label
+      >
+    </div>
+    <header>
+      <div class="header-inner">
+        <span class="brand" aria-hidden="true">N</span>
+        <div>
+          <h1>账户资料编辑</h1>
+          <div class="subtitle">Nova · Spec 工作台</div>
+        </div>
+        <span class="revision" id="revision">修订 3</span>
+      </div>
+    </header>
+    <main>
+      <ol class="steps" aria-label="需求到验收流程">
+        <li>
+          <span class="step-icon" aria-hidden="true">✓</span><span>1. 需求<small>已确认</small></span>
+        </li>
+        <li>
+          <span class="step-icon" aria-hidden="true">✓</span><span>2. 设计<small>已确认</small></span>
+        </li>
+        <li class="current" aria-current="step">
+          <span class="step-icon" aria-hidden="true">3</span
+          ><span>3. 任务<small id="step-status">当前阶段</small></span>
+        </li>
+      </ol>
+      <div class="toolbar">
+        <div class="modes" role="group" aria-label="任务编辑方式">
+          <button type="button" data-mode="markdown" aria-pressed="true">编辑 Markdown</button>
+          <button type="button" data-mode="preview" aria-pressed="false">解析预览</button>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn" id="save" disabled>保存</button
+          ><button type="button" class="btn primary" id="review">确认任务</button>
+        </div>
+      </div>
+      <div id="readonly-notice" class="notice" hidden></div>
+      <div class="status-row">
+        <span id="parse-status" role="status" aria-live="polite"></span
+        ><span id="save-status" role="status" aria-live="polite">已保存</span>
+      </div>
+      <div id="errors" class="error-box" role="alert" hidden></div>
+      <section id="markdown-panel" aria-label="Markdown 编辑">
+        <div class="editor-shell">
+          <div class="file-bar">
+            <label class="file-name" for="markdown">tasks.md</label><span id="line-count"></span>
+          </div>
+          <textarea
+            id="markdown"
+            spellcheck="false"
+            aria-describedby="format-summary"
+            aria-label="Tasks Markdown 编辑器"
+          ></textarea>
+          <div class="editor-footer"><span>编辑后自动解析 · 支持 Ctrl / ⌘ + S 保存</span><span>Markdown</span></div>
+        </div>
+        <details class="help">
+          <summary id="format-summary">格式说明与示例操作</summary>
+          <p>
+            <code>## T-01 任务标题</code> 定义任务；<code>Design ref</code> 写设计引用，<code>Depends on</code>
+            写依赖；<code>### Objective</code> 下写目标；<code>### Checks</code>
+            下用四级标题定义检查。字段名沿用导出格式。
+          </p>
+          <p>
+            <code>Covers</code> 对应设计验收编号；<code>Method</code> 支持 <code>manual</code> /
+            <code>command</code>。命令的 <code>Args</code> 使用字符串数组，保留含空格参数的边界；<code>Cwd</code> 可选。
+          </p>
+          <p>复选框不决定执行结果；任务是否通过仍由执行记录和验收证据决定。本原型的设计验收项为 AC-01、AC-02。</p>
+          <button type="button" class="btn" id="sample">恢复示例</button>
+          <button type="button" class="btn" id="empty">清空草稿</button>
+          <button type="button" class="btn" id="invalid">试试格式错误</button>
+        </details>
+      </section>
+      <section id="preview-panel" aria-label="解析后的任务预览" hidden></section>
+      <section class="execution" aria-label="已保存的任务执行">
+        <h2>任务执行 <span class="subtitle">· 已保存的计划</span></h2>
+        <div id="execution-list"></div>
+        <p class="footnote">编辑后先保存并确认任务，再启动执行。执行中、已验收时正文只读。</p>
+      </section>
+    </main>
+    <script>
+      const sample = [
+        "# Tasks",
+        "",
+        "## T-01 实现资料保存接口",
+        "",
+        "- Design ref: 实现方案 / 资料读写接口",
+        "- Depends on: None",
+        "",
+        "### Objective",
+        "",
+        "支持用户修改昵称，并在重新打开资料页后读取最新内容。",
+        "",
+        "### Checks",
+        "",
+        "#### C-01 保存后可读取最新昵称",
+        "- Covers: AC-01",
+        "- Method: command",
+        "- Command: pnpm",
+        '- Args: ["--filter", "@nova/nova-server", "test"]',
+        "- Cwd: .",
+        "",
+        "## T-02 完成资料编辑页面",
+        "",
+        "- Design ref: 功能 / 资料编辑",
+        "- Depends on: T-01",
+        "",
+        "### Objective",
+        "",
+        "提供昵称编辑、保存反馈与失败后重试，保留用户尚未提交的输入。",
+        "",
+        "### Checks",
+        "",
+        "#### C-01 保存与重试反馈清楚",
+        "- Covers: AC-02",
+        "- Method: manual",
+        "",
+      ].join("\n");
+      const editor = document.querySelector("#markdown");
+      const modes = [...document.querySelectorAll("[data-mode]")];
+      let mode = "markdown";
+      let saved = sample;
+      let revision = 3;
+      let reviewed = false;
+      editor.value = sample;
+      const escape = (value) =>
+        String(value).replace(
+          /[&<>"']/g,
+          (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char],
+        );
+      const list = (value) =>
+        value && value !== "None"
+          ? value
+              .split(",")
+              .map((part) => part.trim())
+              .filter(Boolean)
+          : [];
+      const locked = () => document.querySelector("#demo-state").value !== "editing";
+
+      // 原型只验证下方约定格式；产品实现应通过 Markdown AST 解析并复用服务端契约。
+      function parse(source) {
+        const tasks = [],
+          errors = [];
+        let task,
+          check,
+          section = "",
+          fenced = false,
+          fenceMarker = "";
+        const issue = (line, message) => errors.push({ line, message });
+        source.split("\n").forEach((raw, index) => {
+          const line = index + 1,
+            text = raw.trim();
+          const fence = /^(`{3,}|~{3,})/.exec(text);
+          if (section === "objective" && fence) {
+            if (!fenced) {
+              fenced = true;
+              fenceMarker = fence[1];
+            } else if (fence[1][0] === fenceMarker[0] && fence[1].length >= fenceMarker.length) fenced = false;
+            task.objective += raw + "\n";
+            return;
+          }
+          if (fenced) {
+            task.objective += raw + "\n";
+            return;
+          }
+          if (/^## /.test(text)) {
+            const match = /^## (T-\d{2,})\s+(.+)$/.exec(text);
+            if (!match) {
+              issue(line, "任务标题应为 ## T-01 任务名称");
+              task = undefined;
+              return;
+            }
+            task = {
+              key: match[1],
+              title: match[2],
+              objective: "",
+              designRef: "",
+              dependsOn: [],
+              checks: [],
+              line,
+              fields: new Set(),
+            };
+            tasks.push(task);
+            check = undefined;
+            section = "meta";
+            return;
+          }
+          if (!task) {
+            if (text && text !== "# Tasks") issue(line, "请以 ## T-01 任务名称开始任务。");
+            return;
+          }
+          if (text === "### Objective") {
+            section = "objective";
+            check = undefined;
+            return;
+          }
+          if (text === "### Checks") {
+            section = "checks";
+            check = undefined;
+            return;
+          }
+          if (/^#### /.test(text) && section === "checks") {
+            const match = /^#### ([A-Z][A-Z0-9_-]{0,31})\s+(.+)$/.exec(text);
+            if (!match) {
+              issue(line, "检查标题应为 #### C-01 检查说明");
+              return;
+            }
+            check = { key: match[1], label: match[2], criterionIds: [], method: { kind: "" }, line, fields: new Set() };
+            task.checks.push(check);
+            return;
+          }
+          if (section === "objective") {
+            task.objective += raw + "\n";
+            return;
+          }
+          if (!text) return;
+          const field = /^- (Design ref|Depends on|Covers|Method|Command|Args|Cwd):\s*(.*)$/.exec(text);
+          if (!field) {
+            issue(line, "无法识别此行，请参考格式说明；内容不会被静默丢弃。");
+            return;
+          }
+          const [, name, value] = field;
+          const target = section === "checks" ? check : task;
+          if (!target) {
+            issue(line, "请先添加 #### C-01 检查说明");
+            return;
+          }
+          if (target.fields.has(name)) issue(line, name + " 字段重复");
+          target.fields.add(name);
+          if (section === "meta" && name === "Design ref") {
+            task.designRef = value;
+            return;
+          }
+          if (section === "meta" && name === "Depends on") {
+            task.dependsOn = list(value);
+            return;
+          }
+          if (check && name === "Covers") {
+            check.criterionIds = list(value);
+            return;
+          }
+          if (check && name === "Method") {
+            check.method.kind = value;
+            return;
+          }
+          if (check && name === "Command") {
+            check.method.command = value;
+            return;
+          }
+          if (check && name === "Cwd") {
+            check.method.cwd = value;
+            return;
+          }
+          if (check && name === "Args") {
+            try {
+              const args = JSON.parse(value);
+              if (!Array.isArray(args) || args.some((arg) => typeof arg !== "string")) throw new Error();
+              check.method.args = args;
+            } catch {
+              issue(line, 'Args 需要字符串数组，例如 ["--filter", "my package"]');
+            }
+            return;
+          }
+          issue(line, name + " 出现在错误的位置");
+        });
+        if (fenced) issue(source.split("\n").length, "目标中的代码块尚未闭合。");
+        const ids = new Set();
+        if (tasks.length > 50) issue(1, "任务数量不能超过 50。");
+        for (const task of tasks) {
+          task.objective = task.objective.trim();
+          if (ids.has(task.key)) issue(task.line, task.key + " 任务编号重复");
+          ids.add(task.key);
+          if (!task.designRef || task.designRef.length > 200)
+            issue(task.line, task.key + " 需要设计引用，且不超过 200 字符");
+          if (!task.objective || task.objective.length > 4000)
+            issue(task.line, task.key + " 需要任务目标，且不超过 4000 字符");
+          if (task.title.length > 200) issue(task.line, "任务标题不能超过 200 字符");
+          if (!task.checks.length || task.checks.length > 10) issue(task.line, task.key + " 需要 1–10 项检查");
+          const checks = new Set();
+          for (const check of task.checks) {
+            if (checks.has(check.key)) issue(check.line, task.key + "/" + check.key + " 检查编号重复");
+            checks.add(check.key);
+            if (check.label.length > 200) issue(check.line, "检查说明不能超过 200 字符");
+            for (const id of check.criterionIds)
+              if (!["AC-01", "AC-02"].includes(id)) issue(check.line, id + " 不在当前设计验收标准中");
+            if (!["manual", "command"].includes(check.method.kind))
+              issue(check.line, "Method 只能是 manual 或 command");
+            if (check.method.kind === "command" && (!check.method.command || !Array.isArray(check.method.args)))
+              issue(check.line, "命令检查需要 Command 与 Args");
+            if (check.method.kind === "manual" && ["Command", "Args", "Cwd"].some((name) => check.fields.has(name)))
+              issue(check.line, "人工检查不应包含命令字段");
+          }
+        }
+        const graph = new Map(tasks.map((item) => [item.key, item]));
+        const visited = new Set(),
+          visiting = new Set();
+        function visit(task) {
+          if (visiting.has(task.key)) {
+            issue(task.line, "任务之间存在循环依赖：" + [...visiting, task.key].join(" → "));
+            return;
+          }
+          if (visited.has(task.key)) return;
+          visiting.add(task.key);
+          for (const id of task.dependsOn) {
+            const dependency = graph.get(id);
+            if (!dependency) issue(task.line, task.key + " 依赖不存在的任务 " + id);
+            else visit(dependency);
+          }
+          visiting.delete(task.key);
+          visited.add(task.key);
+        }
+        tasks.forEach(visit);
+        return { tasks, errors };
+      }
+
+      function preview(tasks) {
+        if (!tasks.length) return '<div class="empty">还没有任务。可在 Markdown 中添加任务，或恢复示例查看格式。</div>';
+        return tasks
+          .map(
+            (task) =>
+              `<article class="task"><div class="task-heading"><span class="task-key">${escape(task.key)}</span><h3>${escape(task.title)}</h3></div><div class="metadata"><span>设计引用 · ${escape(task.designRef)}</span><span>依赖 · ${escape(task.dependsOn.join("、") || "无")}</span></div><p>${escape(task.objective)}</p><div class="checks">${task.checks.map((check) => `<div class="check"><div class="check-title"><code>${escape(check.key)}</code><span>${escape(check.label)}</span><span class="check-method">${check.method.kind === "manual" ? "人工复核" : "命令验证"} · ${escape(check.criterionIds.join("、") || "未关联验收条件")}</span></div>${check.method.kind === "command" ? `<div class="command"><div>命令 <code>${escape(check.method.command)}</code></div><div>参数 <code>${escape(JSON.stringify(check.method.args))}</code></div><div>工作目录 <code>${escape(check.method.cwd ?? "默认")}</code></div></div>` : ""}</div>`).join("")}</div></article>`,
+          )
+          .join("");
+      }
+      function render() {
+        const result = parse(editor.value),
+          dirty = editor.value !== saved;
+        const count = result.tasks.reduce((sum, task) => sum + task.checks.length, 0);
+        const status = document.querySelector("#parse-status");
+        status.className = result.errors.length ? "invalid" : "";
+        status.innerHTML =
+          '<span class="status-dot" aria-hidden="true"></span>' +
+          (result.errors.length
+            ? result.errors.length + " 处问题，请修正后保存"
+            : "解析成功 · " + result.tasks.length + " 个任务 · " + count + " 项检查");
+        const errors = document.querySelector("#errors");
+        errors.hidden = !result.errors.length;
+        errors.innerHTML =
+          "<strong>草稿需要修正，输入已保留</strong><ul>" +
+          result.errors
+            .map(
+              (error) =>
+                `<li><button type="button" data-line="${error.line}">第 ${error.line} 行：${escape(error.message)}</button></li>`,
+            )
+            .join("") +
+          "</ul>";
+        document.querySelector("#save").disabled = locked() || !dirty || Boolean(result.errors.length);
+        document.querySelector("#review").disabled =
+          locked() || dirty || reviewed || !result.tasks.length || Boolean(result.errors.length);
+        document.querySelector("#review").textContent = reviewed ? "已确认" : "确认任务";
+        document.querySelector("#step-status").textContent = reviewed ? "已确认" : "当前阶段";
+        document.querySelector("#save-status").className = dirty ? "dirty" : "";
+        document.querySelector("#save-status").textContent = dirty ? "有未保存的修改" : "已保存";
+        document.querySelector("#line-count").textContent = editor.value.split("\n").length + " 行";
+        document.querySelector("#revision").textContent = "修订 " + revision;
+        editor.readOnly = locked();
+        const notice = document.querySelector("#readonly-notice");
+        notice.hidden = !locked();
+        notice.textContent =
+          document.querySelector("#demo-state").value === "running"
+            ? "任务执行中，当前任务计划只读。未保存的输入已保留。"
+            : "规格已验收，任务计划与证据已冻结。";
+        for (const id of ["sample", "empty", "invalid"]) document.querySelector("#" + id).disabled = locked();
+        for (const button of modes) button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+        for (const name of ["markdown", "preview"])
+          document.querySelector("#" + name + "-panel").hidden = mode !== name;
+        if (mode === "preview")
+          document.querySelector("#preview-panel").innerHTML = result.errors.length
+            ? '<div class="empty">修正上方问题后，这里会显示解析后的任务。当前草稿完整保留。</div>'
+            : preview(result.tasks);
+        document.querySelector("#execution-list").innerHTML =
+          parse(saved)
+            .tasks.map((task, index) => {
+              const state = document.querySelector("#demo-state").value;
+              let label = "未开始";
+              if (state === "accepted") label = "已通过";
+              else if (state === "running" && index === 0) label = "运行中";
+              else if (task.dependsOn.length) label = "等待 " + task.dependsOn.join("、");
+              const disabled = locked() || dirty || !reviewed || task.dependsOn.length > 0;
+              return `<div class="execution-row"><code>${escape(task.key)}</code><span class="execution-title">${escape(task.title)}</span><small>${escape(label)}</small><button class="btn" type="button" data-run="${escape(task.key)}"${disabled ? " disabled" : ""}>执行任务</button></div>`;
+            })
+            .join("") || '<div class="empty">已保存的计划中还没有任务。</div>';
+      }
+      editor.addEventListener("input", render);
+      modes.forEach((button) =>
+        button.addEventListener("click", () => {
+          mode = button.dataset.mode;
+          render();
+        }),
+      );
+      document.querySelector("#errors").addEventListener("click", (event) => {
+        const button = event.target.closest("[data-line]");
+        if (!button) return;
+        mode = "markdown";
+        render();
+        const lines = editor.value.split("\n"),
+          index = Number(button.dataset.line) - 1;
+        const start = lines.slice(0, index).reduce((sum, line) => sum + line.length + 1, 0);
+        editor.focus();
+        editor.setSelectionRange(start, start + (lines[index]?.length ?? 0));
+        editor.scrollTop = Math.max(0, index * 23 - 70);
+      });
+      document.querySelector("#save").addEventListener("click", () => {
+        if (locked() || parse(editor.value).errors.length || saved === editor.value) return;
+        saved = editor.value;
+        revision++;
+        reviewed = false;
+        render();
+        document.querySelector("#save-status").textContent = "已保存 · 修订 " + revision;
+      });
+      document.querySelector("#review").addEventListener("click", () => {
+        const { tasks } = parse(editor.value);
+        const covered = new Set(tasks.flatMap((task) => task.checks.flatMap((check) => check.criterionIds)));
+        const missing = ["AC-01", "AC-02"].filter((id) => !covered.has(id));
+        if (missing.length) {
+          const errors = document.querySelector("#errors");
+          errors.hidden = false;
+          errors.textContent = "确认前请补充检查：尚未覆盖 " + missing.join("、");
+          return;
+        }
+        reviewed = true;
+        render();
+      });
+      document.querySelector("#demo-state").addEventListener("change", render);
+      document.querySelector("#execution-list").addEventListener("click", (event) => {
+        if (!event.target.closest("[data-run]")) return;
+        document.querySelector("#demo-state").value = "running";
+        render();
+      });
+      document.querySelector("#sample").addEventListener("click", () => {
+        editor.value = sample;
+        render();
+      });
+      document.querySelector("#empty").addEventListener("click", () => {
+        editor.value = "# Tasks\n";
+        render();
+      });
+      document.querySelector("#invalid").addEventListener("click", () => {
+        editor.value = sample.replace("- Depends on: T-01", "- Depends on: T-99");
+        render();
+      });
+      document.addEventListener("keydown", (event) => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+          event.preventDefault();
+          document.querySelector("#save").click();
+        }
+      });
+      render();
+    </script>
+  </body>
+</html>

@@ -1,27 +1,11 @@
 import { z } from "zod";
 import { conversationIdSchema, pendingInputIdSchema, runIdSchema } from "@nova/agent-ui-contracts";
+import { taskPlanSchema } from "@nova/agent-ui-contracts/spec";
+export { taskCheckSchema, taskSchema, taskPlanSchema } from "@nova/agent-ui-contracts/spec";
 import type { SpecTask } from "../../../database/schema/spec-revision.table.js";
 import { userIdSchema } from "../../shared/user-id.schema.js";
 
 const text = (max: number) => z.string().max(max);
-export const taskCheckSchema = z.object({
-  key: z.string().regex(/^[A-Z][A-Z0-9_-]{0,31}$/),
-  criterionIds: z.array(z.string().regex(/^AC-\d{2,}$/)).max(50),
-  label: z.string().trim().min(1).max(200),
-  method: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("manual") }).strict(),
-    z.object({ kind: z.literal("command"), command: z.string().trim().min(1).max(256), args: z.array(z.string().max(1024)).max(64), cwd: z.string().max(1024).optional() }).strict(),
-  ]),
-}).strict();
-export const taskSchema = z.object({
-  key: z.string().regex(/^T-\d{2,}$/),
-  title: z.string().trim().min(1).max(200),
-  objective: z.string().trim().min(1).max(4000),
-  dependsOn: z.array(z.string().regex(/^T-\d{2,}$/)).max(50),
-  designRef: z.string().trim().min(1).max(200).optional(),
-  checks: z.array(taskCheckSchema).min(1).max(10),
-}).strict();
-export const taskPlanSchema = z.array(taskSchema).max(50);
 export const specStageSchema = z.enum(["requirements", "design", "tasks"]);
 export const specParamsSchema = z.object({ projectId: z.uuid(), specId: z.uuid() }).strict();
 export const projectParamsSchema = z.object({ projectId: z.uuid() }).strict();

@@ -1,4 +1,5 @@
-import type { GetSpec200, GetSpec200TaskPlanItem } from '@/api/generated/projectsAPI.schemas';
+import type { GetSpec200 } from '@/api/generated/projectsAPI.schemas';
+import type { SpecTask } from '@nova/agent-ui-contracts/spec';
 import { ApiError } from '@/api/api-error';
 
 /** 生成草稿的服务端前置门控（与 spec.service.generate 的上游确认要求一致）；返回 null 表示可发起。 */
@@ -25,7 +26,9 @@ export function specGenerationError(error: unknown): string {
 }
 
 /** 服务端 validateTaskPlan 要求每个任务写明设计引用；保存草稿前预检，避免 400。 */
-export function taskDesignRefError(tasks: GetSpec200TaskPlanItem[]): string | null {
+export function taskDesignRefError(
+  tasks: readonly Pick<SpecTask, 'key' | 'designRef'>[],
+): string | null {
   const missing = tasks.filter((task) => !task.designRef?.trim()).map((task) => task.key);
   if (!missing.length) return null;
   return `任务 ${missing.join('、')} 缺少设计引用，请写明对应的设计文档章节。`;
@@ -68,7 +71,7 @@ export function specReviewError(error: unknown): string {
   return error instanceof Error ? error.message : '操作失败，请重试。';
 }
 
-export function taskDependencyError(tasks: GetSpec200TaskPlanItem[]) {
+export function taskDependencyError(tasks: readonly Pick<SpecTask, 'key' | 'dependsOn'>[]) {
   const graph = new Map(tasks.map((task) => [task.key, task.dependsOn]));
   if (graph.size !== tasks.length) return '任务 ID 不能重复。';
   const visiting = new Set<string>();

@@ -1,4 +1,12 @@
 import { parser } from "@lezer/markdown";
+export {
+  taskCheckSchema,
+  taskSchema,
+  taskPlanSchema,
+  type SpecTask,
+  type SpecTaskCheck,
+} from "./spec-task-plan.js";
+export { parseTaskPlanMarkdown, taskPlanToMarkdown, type TaskMarkdownIssue } from "./spec-tasks-markdown.js";
 
 export const specDesignAcceptanceHeading = "验收标准";
 export const specDesignSections = ["目标", "功能", "实现方案", specDesignAcceptanceHeading] as const;
