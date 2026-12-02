@@ -55,6 +55,7 @@ SCP 日志出现 `tar: can't open 'nova-server.tar.gz': Permission denied` 时�
 - `DATABASE_URL` 指向已创建的 nova-dsh 数据库；Docker 内不要用 `127.0.0.1` 指代宿主机。PostgreSQL 可在 `shared_network` 中用服务名连接，宿主机数据库可用 `host.docker.internal`。
 - **首次替换使用独立数据库。** 当前迁移从创建 `projects` 等表开始，与旧 nova 不兼容，不能直接指向旧库。若要保留旧 nova 的业务数据，需要另行完成数据迁移。
 - `MODEL_CONFIG_ENCRYPTION_KEY` 必须为 64 位十六进制字符串；初次生成后保持稳定，修改会影响已存模型、SSH 和 Runner 凭据的解密。
+- Provider 连接配置升级需要先应用数据库迁移，再通过前端编辑器确认并保存旧模型的具体协议参数，操作和兼容规则见 [Provider 与模型配置](./model-providers.md#已有数据)。
 - 生产设置 `NODE_ENV=production`、`AUTH_MODE=casdoor` 和 `AUTH_SERVICE_URL=https://auth.8and1.cn`；旧 `CASDOOR_ENDPOINT` 暂作 URL 别名，`CASDOOR_AUDIENCE` 不再需要。历史服务使用 `AUTH_SERVICE_TOKEN_TRANSPORT=query`，确认支持 Bearer 后改为 `header`。
 
 Casdoor 验证器已接入 Auth Service `/api/me`，使用稳定身份 ID 唯一映射本地 UUID；新增 identity 唯一索引迁移必须随服务发布。生产预检检查配置和打包依赖，不代表已完成真实 SSO 验收。发布前按 [Casdoor 接入说明](casdoor.md) 核对回调白名单、CORS 与登录流程。

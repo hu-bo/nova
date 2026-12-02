@@ -1,7 +1,15 @@
+import {
+  providerTemplates,
+  providerModelTemplates,
+  legacyModelConfiguration,
+  legacyConnectionType,
+} from '@nova/agent-ui-contracts/provider-templates';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Cpu, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useQuery } from '@tanstack/react-query';
+import { listUserProviderConnections } from '@/api/generated/models';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ErrorNotice } from '@/components/error-notice';
@@ -17,10 +25,8 @@ import {
 import { FieldLabel, Input, Select } from '@/lib/form';
 import {
   emptyModelProfile,
-  modelProfileSchema,
-  PROVIDERS,
-  REASONING_FORMATS,
-  THINKING_LEVELS,
+  modelProfileEditorSchema,
+  type ModelProfileEditorFields,
   type ModelProfileForm,
 } from './schemas';
 import { useModelSettings } from './provider';
@@ -36,18 +42,49 @@ function credentialStateLabel(profile: ModelProfile) {
 /** Manage server-backed model profiles and legacy local configurations. */
 export function ModelsTab() {
   const settings = useModelSettings();
+  const connectionsQuery = useQuery({
+    queryKey: ['model-connections'],
+    queryFn: () => listUserProviderConnections(),
+    staleTime: Infinity,
+  });
+  const [templateId, setTemplateId] = useState('');
   const [profileOpen, setProfileOpen] = useState(false);
   const [editing, setEditing] = useState<ModelProfile | null>(null);
   const [deleting, setDeleting] = useState<ModelProfile | null>(null);
   const [saveError, setSaveError] = useState<unknown>(null);
-  const form = useForm<ModelProfileForm>({
-    resolver: zodResolver(modelProfileSchema),
-    defaultValues: emptyModelProfile(),
+  const form = useForm<ModelProfileEditorFields, unknown, ModelProfileForm>({
+    resolver: zodResolver(modelProfileEditorSchema),
+    defaultValues: { ...emptyModelProfile(), configurationText: '{"variants":[]}' },
   });
+  const connectionType = form.watch('connectionType');
+  const modelTemplates = providerModelTemplates.filter(
+    ({ providerTemplate }) =>
+      providerTemplate.connectionType === connectionType &&
+      (!templateId || providerTemplate.id === templateId),
+  );
 
   useEffect(() => {
     if (!profileOpen) return;
-    form.reset(editing ? profileToFormValues(editing) : emptyModelProfile());
+    setTemplateId('');
+    const values = editing ? profileToFormValues(editing) : emptyModelProfile();
+    const legacy = legacyModelConfiguration({ ...values, protocol: values.provider });
+    form.reset({
+      ...values,
+      connectionType:
+        values.connectionType ?? legacyConnectionType({ ...values, protocol: values.provider }),
+      configurationText: JSON.stringify(
+        {
+          parameters:
+            values.variants == null
+              ? { ...legacy.parameters, ...values.parameters }
+              : (values.parameters ?? {}),
+          providerParameters: values.providerParameters ?? {},
+          variants: values.variants ?? legacy.variants,
+        },
+        null,
+        2,
+      ),
+    });
   }, [profileOpen, editing, form]);
 
   function openCreate() {
@@ -228,15 +265,50 @@ export function ModelsTab() {
         }
       >
         <div className="space-y-5">
+          <FieldLabel label="套用模板" hint="预填地址和推理参数，请按具体模型确认">
+            <Select
+              defaultValue=""
+              onChange={(event) => {
+                setTemplateId(event.target.value);
+                const template = providerTemplates.find((item) => item.id === event.target.value);
+                if (!template) return;
+                form.setValue('connectionType', template.connectionType);
+                form.setValue('endpoint', template.baseUrl);
+                form.setValue(
+                  'configurationText',
+                  JSON.stringify(
+                    {
+                      providerParameters: template.parameters,
+                      variants: template.suggestedVariants,
+                    },
+                    null,
+                    2,
+                  ),
+                );
+              }}
+            >
+              <option value="">选择厂商模板（可选）</option>
+              {providerTemplates.map((template) => (
+                <option key={template.id} value={template.id}>
+                  {template.label}
+                </option>
+              ))}
+            </Select>
+            {providerTemplates.find((item) => item.id === templateId)?.credentialHint && (
+              <p className="text-xs text-slate-500">
+                {providerTemplates.find((item) => item.id === templateId)?.credentialHint}
+              </p>
+            )}
+          </FieldLabel>
           <div className="grid gap-5 sm:grid-cols-2">
             <FieldLabel label="配置名称" error={form.formState.errors.providerName?.message}>
               <Input autoFocus placeholder="团队 OpenAI" {...form.register('providerName')} />
             </FieldLabel>
-            <FieldLabel label="Wire protocol" error={form.formState.errors.provider?.message}>
-              <Select {...form.register('provider')}>
-                {PROVIDERS.map((value) => (
-                  <option key={value} value={value}>
-                    {value === 'openai' ? 'OpenAI' : 'Anthropic'}
+            <FieldLabel label="连接方式" error={form.formState.errors.connectionType?.message}>
+              <Select {...form.register('connectionType', { onChange: () => setTemplateId('') })}>
+                {(connectionsQuery.data ?? []).map((connection) => (
+                  <option key={connection.id} value={connection.id}>
+                    {connection.label}
                   </option>
                 ))}
               </Select>
@@ -254,29 +326,50 @@ export function ModelsTab() {
                 />
               </FieldLabel>
             </div>
+            <div className="sm:col-span-2">
+              <FieldLabel label="套用模型模板" hint="填入模型名、上下文窗口和最大输出，均可修改">
+                <Select
+                  key={`${templateId}/${connectionType}`}
+                  aria-label="套用模型模板"
+                  defaultValue=""
+                  onChange={(event) => {
+                    const template = modelTemplates.find((item) => item.key === event.target.value);
+                    if (!template) return;
+                    form.setValue('model', template.model.id, { shouldDirty: true });
+                    form.setValue('contextWindow', template.model.contextWindow, {
+                      shouldDirty: true,
+                    });
+                    form.setValue('maxOutput', template.model.maxOutput, { shouldDirty: true });
+                  }}
+                >
+                  <option value="">选择具体模型（可选）</option>
+                  {modelTemplates.map(({ key, model: preset, providerTemplate }) => (
+                    <option key={key} value={key}>
+                      {providerTemplate.label} · {preset.id}
+                    </option>
+                  ))}
+                </Select>
+              </FieldLabel>
+            </div>
             <FieldLabel label="模型名称" error={form.formState.errors.model?.message}>
               <Input placeholder="gpt-5" {...form.register('model')} />
             </FieldLabel>
             <FieldLabel
-              label="Reasoning format"
-              error={form.formState.errors.reasoningFormat?.message}
+              label="上下文窗口"
+              hint="tokens"
+              error={form.formState.errors.contextWindow?.message}
             >
-              <Select {...form.register('reasoningFormat')}>
-                {REASONING_FORMATS.map((value) => (
-                  <option key={value} value={value}>
-                    {value}
-                  </option>
-                ))}
-              </Select>
-            </FieldLabel>
-            <FieldLabel label="上下文窗口" error={form.formState.errors.contextWindow?.message}>
               <Input
                 type="number"
                 min="1"
                 {...form.register('contextWindow', { valueAsNumber: true })}
               />
             </FieldLabel>
-            <FieldLabel label="最大输出" error={form.formState.errors.maxOutput?.message}>
+            <FieldLabel
+              label="最大输出"
+              hint="tokens"
+              error={form.formState.errors.maxOutput?.message}
+            >
               <Input
                 type="number"
                 min="1"
@@ -300,31 +393,26 @@ export function ModelsTab() {
               </FieldLabel>
             </div>
           </div>
-          <fieldset>
-            <legend className="text-sm font-medium text-slate-700">支持的推理强度</legend>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {THINKING_LEVELS.map((level) => (
-                <label
-                  key={level}
-                  className="flex cursor-pointer items-center gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs font-medium text-slate-600 ring-1 ring-slate-200"
-                >
-                  <input
-                    type="checkbox"
-                    value={level}
-                    className="accent-indigo-600"
-                    {...form.register('thinkingLevels')}
-                  />
-                  {level}
-                </label>
-              ))}
-            </div>
-            {form.formState.errors.thinkingLevels?.message && (
-              <p role="alert" className="mt-2 text-xs text-rose-600">
-                {form.formState.errors.thinkingLevels.message}
-              </p>
-            )}
-          </fieldset>
+          <FieldLabel
+            label="推理档位与高级参数"
+            hint="JSON 包含 variants、parameters、providerParameters；不选档位时使用上游默认配置"
+            error={form.formState.errors.configurationText?.message}
+          >
+            <textarea
+              {...form.register('configurationText')}
+              rows={9}
+              className="w-full rounded-lg border border-slate-200 bg-white p-3 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            />
+          </FieldLabel>
           <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex items-center gap-3 rounded-xl bg-slate-50 p-4 text-sm text-slate-700 ring-1 ring-slate-200">
+              <input
+                type="checkbox"
+                className="size-4 accent-indigo-600"
+                {...form.register('supportsTools')}
+              />
+              支持工具调用
+            </label>
             <label className="flex items-center gap-3 rounded-xl bg-slate-50 p-4 text-sm text-slate-700 ring-1 ring-slate-200">
               <input
                 type="checkbox"

@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { upstreamModelQueryOptions } from "../model-queries";
 
 /**
- * 从千问（OpenAI 兼容入口）拉取上游模型列表；单选后以名称预填注册表单。
+ * 按所选连接方式拉取上游模型列表；单选后以名称预填注册表单。
  * 上游列表只含模型 id，容量、价格与 Reasoning levels 仍在注册表单确认。
  */
 export function UpstreamModelsDialog({
@@ -28,10 +28,10 @@ export function UpstreamModelsDialog({
   onClose: () => void;
   onPick: (draft: ModelDraft) => void;
 }) {
-  const qianwenProviders = providers.filter((provider) => provider.adapterId === "qianwen");
+  const discoveryProviders = providers.filter((provider) => provider.enabled);
   const [pickedProvider, setPickedProvider] = useState<string | null>(null);
-  const providerId = pickedProvider ?? qianwenProviders[0]?.id ?? null;
-  const provider = qianwenProviders.find((item) => item.id === providerId);
+  const providerId = pickedProvider ?? discoveryProviders[0]?.id ?? null;
+  const provider = discoveryProviders.find((item) => item.id === providerId);
   const upstreamQuery = useQuery(upstreamModelQueryOptions(open ? providerId : null));
   const registered = new Set(
     models.filter((model) => model.providerId === providerId).map((model) => model.upstreamName),
@@ -70,7 +70,9 @@ export function UpstreamModelsDialog({
                 <span className="block truncate font-mono text-xs font-semibold text-foreground" title={entry.name}>
                   {entry.name}
                 </span>
-                <span className="block truncate text-[11px] text-muted-foreground">{entry.ownedBy ?? "上游未标注归属"}</span>
+                <span className="block truncate text-[11px] text-muted-foreground">
+                  {entry.ownedBy ?? "上游未标注归属"}
+                </span>
               </span>
               {taken ? (
                 <Badge variant="tag">已注册</Badge>
@@ -87,11 +89,17 @@ export function UpstreamModelsDialog({
   }
 
   return (
-    <Dialog open={open} title="拉取千问模型列表" description="选中模型后自动预填注册表单" size="md" onClose={onClose}>
+    <Dialog
+      open={open}
+      title="拉取上游模型列表"
+      description="选中模型后自动预填注册表单；不提供列表的服务可手动注册"
+      size="md"
+      onClose={onClose}
+    >
       <div className="space-y-3">
-        {qianwenProviders.length > 1 && (
+        {discoveryProviders.length > 1 && (
           <Select
-            aria-label="千问 Provider"
+            aria-label="上游 Provider"
             selectedKey={providerId}
             onSelectionChange={(key) => typeof key === "string" && setPickedProvider(key)}
           >
@@ -103,7 +111,7 @@ export function UpstreamModelsDialog({
             </Select.Trigger>
             <Select.Popover>
               <ListBox>
-                {qianwenProviders.map((item) => (
+                {discoveryProviders.map((item) => (
                   <ListBox.Item key={item.id} id={item.id} textValue={item.name}>
                     {item.name}
                     {item.enabled ? "" : "（已停用）"}

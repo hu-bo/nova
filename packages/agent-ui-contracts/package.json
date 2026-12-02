@@ -23,6 +23,14 @@
     "./product-ids": {
       "types": "./dist/product-ids.d.ts",
       "default": "./dist/product-ids.js"
+    },
+    "./provider-templates": {
+      "types": "./dist/provider-templates.d.ts",
+      "import": "./dist/provider-templates.js"
+    },
+    "./model-provider": {
+      "types": "./dist/model-provider.d.ts",
+      "import": "./dist/model-provider.js"
     }
   },
   "scripts": {

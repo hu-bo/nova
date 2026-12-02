@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { configurationSchema } from "@nova/agent-ui-contracts";
 
 const runtimeSkillIdSchema = z.string().min(1).max(128).regex(/^[a-zA-Z][a-zA-Z0-9_.-]*$/);
 const relativeResourcePathSchema = z
@@ -68,7 +69,7 @@ export const skillEvaluationSuiteSchema = z
         contextWindow: z.number().int().positive().max(10_000_000).default(32_768),
         maxOutputTokens: z.number().int().positive().max(1_000_000).default(4_096),
         timeoutMs: z.number().int().positive().max(600_000).default(120_000),
-        reasoningEffort: z.enum(["off", "low", "medium", "high", "max"]).optional(),
+        reasoningEffort: configurationSchema.shape.reasoningEffort,
         sampling: z
           .object({
             temperature: z.number().min(0).max(2).optional(),

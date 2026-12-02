@@ -195,14 +195,14 @@ test("configured model delegates protocol handling and logs safe correlated fail
     },
     { name: "missing DONE", data: content + finish, protocol: "openai", status: 200 },
     {
-      name: "legacy MiniMax OpenAI route completes without DONE",
+      name: "compatible route completes without DONE",
       data: content + finish,
       protocol: "openai",
       reasoningFormat: "openai",
       status: 200,
     },
     {
-      name: "MiniMax adapter separates reasoning and completes without DONE",
+      name: "declarative body parameters are sent without vendor inference",
       data:
         frame({ choices: [{ index: 0, delta: { reasoning_content: secret }, finish_reason: null }] }) +
         content +
@@ -310,7 +310,9 @@ test("configured model delegates protocol handling and logs safe correlated fail
         credential: secret,
         provider: {
           id: "provider",
-          adapterId: "adapterId" in scenario ? scenario.adapterId : null,
+          adapterId: null,
+          connectionType: scenario.protocol === "anthropic" ? "anthropic" : "openai-compatible",
+          parameters: "adapterId" in scenario ? {body:{reasoning_split:true}} : {},
           protocol: scenario.protocol,
           name: "provider",
           baseUrl: "https://provider.invalid/v1",
@@ -413,7 +415,7 @@ test("configured model delegates protocol handling and logs safe correlated fail
         assert.equal(entry.runId, "run");
         assert.equal(entry.stepId, "step");
         assert.equal(entry.modelId, "model");
-        assert.equal(entry.protocol, scenario.protocol);
+        assert.equal(entry.protocol, scenario.protocol === "anthropic" ? "anthropic" : "openai-compatible");
       }
       assert.ok(!JSON.stringify(logs).includes(secret));
     });

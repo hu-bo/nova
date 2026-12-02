@@ -12,13 +12,24 @@ import { okEnvelope, success } from "../../shared/response.schema.js";
 import { createCredentialCipher, maskCredential } from "../../shared/credential-cipher.js";
 import { type ModelRow, type ProviderRow } from "./model-config.repository.js";
 import { providerProtocolSchema, reasoningFormatSchema, thinkingLevelSchema } from "./model-config.schema.js";
-import { modelProviders, resolveProviderId, type ModelProviderDefinition } from "@nnova/harness/plugins/model-ai-sdk";
+import {
+  connectionTypeSchema,
+  modelParametersSchema,
+  modelVariantsSchema,
+  mergeModelParameters,
+} from "@nova/model-provider";
+import { connectionProtocol, effectiveModelConnection, validateModelConnection } from "./model-connection.js";
+import { providerConnections, providerConnectionSchema } from "./provider-connections.js";
 
 export const availableModelSchema = z.object({
   id: z.string().uuid(),
   label: z.string(),
   name: z.string(),
   provider: providerProtocolSchema,
+  connectionType: connectionTypeSchema.optional(),
+  parameters: modelParametersSchema.optional(),
+  providerParameters: modelParametersSchema.optional(),
+  variants: modelVariantsSchema.nullable().optional(),
   providerName: z.string(),
   endpoint: z.string().optional(),
   editable: z.boolean(),
@@ -28,6 +39,7 @@ export const availableModelSchema = z.object({
   thinkingLevels: z.array(thinkingLevelSchema),
   parallelToolCalls: z.boolean(),
   supportsImages: z.boolean(),
+  supportsTools: z.boolean(),
   priceVersion: z.string(),
   capabilities: z.array(z.string()),
   deprecated: z.boolean(),
@@ -51,28 +63,23 @@ const profileFieldsSchema = z
   .object({
     providerName: z.string().trim().min(1).max(80),
     provider: providerProtocolSchema,
+    connectionType: connectionTypeSchema,
+    parameters: modelParametersSchema.optional(),
+    providerParameters: modelParametersSchema.optional(),
+    variants: modelVariantsSchema.default([]),
     endpoint: endpointSchema,
     model: z.string().trim().min(1).max(150),
     contextWindow: z.number().int().positive().max(10_000_000),
     maxOutput: z.number().int().positive().max(10_000_000),
-    thinkingLevels: z.array(thinkingLevelSchema).max(5),
-    reasoningFormat: reasoningFormatSchema,
     parallelToolCalls: z.boolean(),
     supportsImages: z.boolean(),
+    supportsTools: z.boolean().default(true),
     credential: z.string().trim().min(1).max(4096).optional(),
   })
   .strict();
 function validateProfile(value: z.infer<typeof profileFieldsSchema>, ctx: z.RefinementCtx) {
   if (value.maxOutput > value.contextWindow)
     ctx.addIssue({ code: "custom", path: ["maxOutput"], message: "Cannot exceed context window" });
-  if (new Set(value.thinkingLevels).size !== value.thinkingLevels.length)
-    ctx.addIssue({ code: "custom", path: ["thinkingLevels"], message: "Thinking levels cannot repeat" });
-  if ((value.reasoningFormat === "none") !== (value.thinkingLevels.length === 0))
-    ctx.addIssue({
-      code: "custom",
-      path: ["thinkingLevels"],
-      message: "Thinking levels must match the reasoning format",
-    });
 }
 export const createUserModelProfileSchema = profileFieldsSchema
   .extend({ credential: z.string().trim().min(1).max(4096) })
@@ -97,7 +104,10 @@ export class UserModelProfilesService {
     const model = (await this.list(owner)).find((entry) => entry.id === id);
     if (!model) throw new DomainError("NOT_FOUND", "Selected model is unavailable", { reason: "MODEL_UNAVAILABLE" });
     const selectedEffort = thinkingLevelSchema.safeParse(effort);
-    if (effort && (!selectedEffort.success || !model.thinkingLevels.includes(selectedEffort.data)))
+    if (
+      effort &&
+      (!selectedEffort.success || !(model.variants ?? []).some((variant) => variant.id === selectedEffort.data))
+    )
       throw new DomainError("INFERENCE_STRENGTH_UNAVAILABLE", "Selected reasoning effort is not supported");
   }
   async resolve(id: string | null, owner: string, effort: string | null) {
@@ -109,10 +119,21 @@ export class UserModelProfilesService {
     return { ...row, credential: this.cipher.decrypt(row.provider.credentialCiphertext) };
   }
   async save(owner: string, input: ProfileInput, id?: string) {
+    const connectionType = input.connectionType;
+    const variants = input.variants;
+    const parameters = input.parameters ?? {};
+    validateModelConnection(
+      connectionType,
+      mergeModelParameters(input.providerParameters, parameters),
+      variants,
+      input.maxOutput,
+    );
     return this.transaction(async ({ repository }) => {
       const provider = {
         name: input.providerName,
-        protocol: input.provider,
+        protocol: connectionProtocol(connectionType),
+        connectionType,
+        parameters: input.providerParameters ?? {},
         baseUrl: input.endpoint,
         enabled: true,
         ...(input.credential
@@ -126,10 +147,13 @@ export class UserModelProfilesService {
         upstreamName: input.model,
         contextWindow: input.contextWindow,
         maxOutput: input.maxOutput,
-        thinkingLevels: input.thinkingLevels,
+        thinkingLevels: variants.map((variant) => variant.id),
         parallelToolCalls: input.parallelToolCalls,
-        reasoningFormat: input.reasoningFormat,
+        reasoningFormat: "none",
+        parameters,
+        variants,
         supportsImages: input.supportsImages,
+        supportsTools: input.supportsTools,
         enabled: true,
       };
       const row = id
@@ -157,32 +181,36 @@ export class UserModelProfilesService {
 function modelDto(row: { model: ModelRow; provider: ProviderRow }, owner: string) {
   const { model, provider } = row;
   const editable = provider.ownerId === owner;
-  const adapter: ModelProviderDefinition =
-    modelProviders[
-      resolveProviderId({
-        ...(provider.adapterId ? { provider: provider.adapterId } : {}),
-        protocol: provider.protocol,
-        reasoningFormat: model.reasoningFormat,
-      })
-    ];
-  const thinkingLevels = model.thinkingLevels.filter((level) => adapter.thinkingLevels.includes(level));
+  const connection = effectiveModelConnection(provider, model);
+  const thinkingLevels = connection.variants.map((variant) => variant.id);
   return availableModelSchema.parse({
     id: model.id,
     label: model.upstreamName,
     name: model.upstreamName,
     provider: provider.protocol,
+    ...(provider.connectionType ? { connectionType: provider.connectionType } : {}),
+    ...(editable
+      ? {
+          parameters: model.parameters ?? {},
+          providerParameters: provider.parameters ?? {},
+          variants: model.variants,
+        }
+      : {
+          variants: connection.variants.map(({ id, label }) => ({ id, ...(label ? { label } : {}), parameters: {} })),
+        }),
     providerName: provider.name,
     ...(editable ? { endpoint: provider.baseUrl } : {}),
     editable,
     contextWindow: model.contextWindow,
     maxOutput: model.maxOutput,
-    reasoningFormat: thinkingLevels.length ? adapter.reasoningFormat : "none",
-    thinkingLevels,
+    reasoningFormat: model.reasoningFormat,
+    thinkingLevels: model.variants == null && editable ? model.thinkingLevels : thinkingLevels,
     parallelToolCalls: model.parallelToolCalls,
     supportsImages: model.supportsImages,
+    supportsTools: model.supportsTools ?? true,
     priceVersion: model.updatedAt.toISOString(),
     capabilities: [
-      "tools",
+      ...(model.supportsTools === false ? [] : ["tools"]),
       ...(model.supportsImages ? ["vision"] : []),
       ...(thinkingLevels.length ? ["reasoning"] : []),
     ],
@@ -203,6 +231,17 @@ export async function userModelProfilesModule(app: FastifyInstance) {
   const typed = app.withTypeProvider<ZodTypeProvider>();
   const params = z.object({ id: z.string().uuid() }).strict();
   const errors = errorResponses(400, 401, 404, 409, 500);
+  typed.get(
+    "/model-profiles/connections",
+    {
+      schema: {
+        operationId: "listUserProviderConnections",
+        tags: ["models"],
+        response: { 200: okEnvelope(providerConnectionSchema.array()), ...errors },
+      },
+    },
+    async () => success(providerConnections),
+  );
   typed.post(
     "/model-profiles",
     {

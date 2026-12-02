@@ -30,6 +30,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { createServer } from "node:http";
 import { setTimeout as delay } from "node:timers/promises";
 import { createUserModelProfilesService } from "../src/modules/model-config/index.js";
+import { createUserModelProfileSchema, UserModelProfilesService } from "../src/modules/model-config/user-model-profiles.js";
 import { createRemoteService } from "../src/modules/remotes/index.js";
 import { createCredentialCipher } from "../src/shared/credential-cipher.js";
 import { DEV_MOCK_ACCESS_TOKEN } from "@nova/agent-ui-contracts/dev-auth";
@@ -2172,6 +2173,73 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
           assert.notEqual(finished.run.id, stopped.run.id);
           assert.ok(JSON.stringify(requests.at(-1)).includes("预算耗尽，已保存进度"));
         });
+        await httpTest.test(
+          "waiting runs retain their pinned protocol and variants after the provider and model are edited",
+          async () => {
+            await db
+              .update(modelProviders)
+              .set({ connectionType: "openai-compatible" })
+              .where(eq(modelProviders.id, provider!.id));
+            await db
+              .update(modelConfigs)
+              .set({
+                variants: [
+                  { id: "xhigh", parameters: { body: { reasoning_effort: "xhigh", nova_marker: "original" } } },
+                ],
+              })
+              .where(eq(modelConfigs.id, modelEntry!.id));
+            try {
+              remainingToolSteps = 1;
+              duplicateToolBatch = true;
+              const submitted = await app.inject({
+                method: "POST",
+                url: "/api/conversations/" + id + "/inputs",
+                headers,
+                payload: {
+                  blocks: [{ id: "text", type: "text", text: "确认后继续" }],
+                  mode: "next_run",
+                  configuration: { backendId: "nova", modelId: modelEntry!.id, reasoningEffort: "xhigh", mode: "plan" },
+                },
+              });
+              assert.equal(submitted.statusCode, 200, submitted.body);
+              const waiting = await waitForRun("waiting");
+              assert.equal(requests.at(-1)?.nova_marker, "original");
+              const decision = waiting.interactions.find((item: { state: string }) => item.state === "pending");
+              assert.ok(decision);
+              await db
+                .update(modelProviders)
+                .set({ connectionType: "anthropic", baseUrl: "https://unreachable.invalid/v1" })
+                .where(eq(modelProviders.id, provider!.id));
+              await db
+                .update(modelConfigs)
+                .set({ variants: [], parameters: { body: { nova_marker: "edited" } } })
+                .where(eq(modelConfigs.id, modelEntry!.id));
+              const approved = await app.inject({
+                method: "POST",
+                url: "/api/runs/" + waiting.run.id + "/interactions/" + decision.id + "/respond",
+                headers,
+                payload: {
+                  expectedRevision: decision.revision,
+                  response: { kind: "approval", decision: "allow", scope: "once" },
+                },
+              });
+              assert.equal(approved.statusCode, 200, approved.body);
+              const finished = await waitForRun("succeeded");
+              assert.equal(finished.run.id, waiting.run.id);
+              assert.equal(requests.at(-1)?.nova_marker, "original");
+              assert.equal(requests.at(-1)?.reasoning_effort, "xhigh");
+            } finally {
+              await db
+                .update(modelProviders)
+                .set({ connectionType: provider!.connectionType, baseUrl: provider!.baseUrl })
+                .where(eq(modelProviders.id, provider!.id));
+              await db
+                .update(modelConfigs)
+                .set({ variants: modelEntry!.variants, parameters: modelEntry!.parameters })
+                .where(eq(modelConfigs.id, modelEntry!.id));
+            }
+          },
+        );
         await httpTest.test("repeated read calls ask once in plan mode and resume without replaying completed tools", async () => {
           remainingToolSteps = 1;
           duplicateToolBatch = true;
@@ -2364,7 +2432,7 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
     const principal = { identityId: "transaction-admin", localUserId: owner, roles: ["admin"] };
     const provider = await adminService.createProvider(
       {
-        protocol: "openai",
+        connectionType: "openai-chat",
         name: "Atomic provider",
         baseUrl: "https://example.test/v1",
         credential: "test-credential",
@@ -2403,6 +2471,18 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
       })),
     );
     await assert.rejects(
+      makeAdmin(failedCascade).updateProvider(provider.id, { connectionType: "openai-compatible" }, principal),
+      (error) => error === fault,
+    );
+    assert.equal((await catalog.findProvider(provider.id))?.connectionType, "openai-chat");
+    assert.deepEqual(
+      (await catalog.findModel(saved.id))?.variants,
+      [],
+      "model conversion must roll back with the provider",
+    );
+    await adminService.updateProvider(provider.id, { connectionType: "openai-compatible" }, principal);
+    assert.deepEqual((await catalog.findModel(saved.id))?.variants, []);
+    await assert.rejects(
       makeAdmin(failedCascade).updateProvider(provider.id, { enabled: false }, principal),
       (error) => error === fault,
     );
@@ -2411,6 +2491,25 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
     await adminService.updateProvider(provider.id, { enabled: false }, principal);
     assert.equal((await catalog.findProvider(provider.id))?.enabled, false);
     assert.equal((await catalog.findModel(saved.id))?.enabled, false);
+    const profiles = createScope(db).get(defineService({ repository: catalog }, ({ repository, transaction }) =>
+      new UserModelProfilesService(repository, key, transaction)));
+    const profileInput = createUserModelProfileSchema.parse({
+      providerName: "Private Qwen", provider: "openai", connectionType: "openai-compatible", endpoint: "https://qwen.example/v1",
+      model: "qwen-test", contextWindow: 1_000_000, maxOutput: 8192,
+      parallelToolCalls: true, supportsImages: true, supportsTools: false, credential: "private-secret",
+      variants: [{ id: "xhigh", parameters: { body: { enable_thinking: true, reasoning_effort: "xhigh" } } }],
+    });
+    const profile = await profiles.save(owner, profileInput);
+    const { credential: _credential, ...edited } = profileInput;
+    const updated = await profiles.save(owner, { ...edited, providerName: "Renamed" }, profile.id);
+    assert.equal(updated.id, profile.id);
+    assert.equal(updated.contextWindow, 1_000_000);
+    assert.deepEqual(updated.thinkingLevels, ["xhigh"]);
+    assert.equal(updated.supportsTools, false);
+    assert.equal((await profiles.resolve(profile.id, owner, "xhigh")).credential, "private-secret");
+    await assert.rejects(profiles.resolve(profile.id, otherOwner, null), { code: "NOT_FOUND" });
+    await assert.rejects(profiles.save(owner, { ...edited, connectionType: "anthropic" }, profile.id), { code: "VALIDATION_ERROR" });
+    assert.equal((await profiles.resolve(profile.id, owner, "xhigh")).provider.connectionType, "openai-compatible");
   });
 
   await t.test("scoped services share real transactions and caught nested errors roll back every module", async () => {

@@ -71,7 +71,7 @@ function helpText(): string {
 
 const harnessArtifacts = [
   "packages/harness/dist/index.js",
-  "packages/harness/dist/plugins/model-ai-sdk/index.js",
+  "packages/model-provider/dist/index.js",
   "packages/harness/dist/plugins/context/index.js",
   "packages/harness/dist/plugins/session-memory/index.js",
   "packages/harness/dist/plugins/tools/index.js",
@@ -82,7 +82,7 @@ const harnessArtifacts = [
 function verifyHarnessBuild(): void {
   const missing = harnessArtifacts.filter((path) => !existsSync(resolve(workspaceRoot, path)));
   if (missing.length > 0)
-    throw new Error(`Harness build is missing; run pnpm --filter @nnova/harness build (missing ${missing.join(", ")})`);
+    throw new Error(`Harness build is missing; run pnpm --filter @nnova/harness build && pnpm --filter @nova/model-provider build (missing ${missing.join(", ")})`);
 }
 
 async function main(): Promise<void> {

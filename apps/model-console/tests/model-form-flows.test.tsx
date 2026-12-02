@@ -8,7 +8,7 @@ import type {
   CreateProvider,
   Model,
   Provider,
-  ProviderAdapter,
+  ProviderConnection,
   UpdateProvider,
 } from "../src/api/client.js";
 
@@ -101,43 +101,15 @@ import { ModelForm } from "../src/features/models/components/model-form.js";
 import { UpstreamModelsDialog } from "../src/features/models/components/upstream-models-dialog.js";
 import { ProviderForm } from "../src/features/providers/components/provider-form.js";
 
-const adapters: ProviderAdapter[] = [
-  {
-    id: "deepseek",
-    label: "DeepSeek",
-    protocol: "openai",
-    reasoningFormat: "deepseek",
-    defaultBaseURL: "https://api.deepseek.com/v1",
-    thinkingLevels: ["off", "high"],
-  },
-  {
-    id: "anthropic",
-    label: "Anthropic",
-    protocol: "anthropic",
-    reasoningFormat: "anthropic",
-    defaultBaseURL: "https://api.anthropic.com/v1",
-    thinkingLevels: ["off", "low", "high"],
-  },
-  {
-    id: "qianwen",
-    label: "Qianwen (OpenAI)",
-    protocol: "openai",
-    reasoningFormat: "qwen",
-    defaultBaseURL: "https://maas.qianwenaiapi.com/compatible-mode/v1",
-    thinkingLevels: ["off", "low", "medium", "high", "max"],
-  },
-  {
-    id: "openai-compatible",
-    label: "OpenAI Compatible",
-    protocol: "openai",
-    reasoningFormat: "openai",
-    defaultBaseURL: "https://api.openai.com/v1",
-    thinkingLevels: ["off", "low", "medium", "high", "max"],
-  },
+const connections: ProviderConnection[] = [
+  { id: "openai-compatible", label: "OpenAI Compatible", defaultBaseURL: "https://api.openai.com/v1" },
+  { id: "anthropic", label: "Anthropic Messages", defaultBaseURL: "https://api.anthropic.com/v1" },
 ];
 const provider: Provider = {
   id: "00000000-0000-4000-8000-000000000001",
-  adapterId: "deepseek",
+  adapterId: null,
+  connectionType: "openai-compatible",
+  parameters: {},
   protocol: "openai",
   name: "DeepSeek gateway",
   baseUrl: "https://gateway.example/v1",
@@ -167,9 +139,12 @@ const model: Model = {
   providerId: provider.id,
   providerName: provider.name,
   upstreamName: "deepseek-reasoner",
-  contextWindow: 128000,
+  contextWindow: 1_000_000,
+  variants: [{ id: "xhigh", parameters: { body: { enable_thinking: true, reasoning_effort: "xhigh" } } }],
+  parameters: {},
+  supportsTools: true,
   maxOutput: 8192,
-  thinkingLevels: ["high"],
+  thinkingLevels: ["xhigh"],
   reasoningFormat: "deepseek",
   parallelToolCalls: true,
   inputModalities: ["text"],
@@ -190,6 +165,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["model-config", "connections"], connections);
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -214,200 +190,204 @@ async function select(label: string, value: string) {
 }
 async function enter(name: string, value: string) {
   await act(async () => {
-    const element = container.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(element, value);
+    const element = container.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${name}"]`)!;
+    const prototype =
+      element instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, "value")!.set!.call(element, value);
     element.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
 
+async function press(text: string) {
+  await act(async () => {
+    [...container.querySelectorAll("button")].find((button) => button.textContent === text)!.click();
+  });
+}
+
 describe("model capability submissions", () => {
-  it("lets the adapter derive reasoning format when editing a standard provider model", async () => {
-    const save = vi.fn<(input: CreateModel) => Promise<void>>(async () => {});
-    await mount(
-      <ModelForm
-        open
-        model={model}
-        providers={[provider]}
-        adapters={adapters}
-        pending={false}
-        onClose={() => {}}
-        onSubmit={save}
-      />,
-    );
-    await submit();
-    expect(save).toHaveBeenCalledOnce();
-    expect(save.mock.calls[0]![0]).toMatchObject({ providerId: provider.id, thinkingLevels: ["high"] });
-    expect(save.mock.calls[0]![0]).not.toHaveProperty("reasoningFormat");
-  });
+  it.each([
+    { modelId: "qwen3.8-flash", priceIn: "0.8", priceOut: "2.7", priceCacheRead: "0.1" },
+    { modelId: "qwen3.8-max", priceIn: "12", priceOut: "36", priceCacheRead: "1.5" },
+  ])(
+    "prefills capacity and prices for $modelId and saves manual overrides with existing parameters",
+    async (preset) => {
+      const save = vi.fn<(input: CreateModel) => Promise<void>>(async () => {});
+      await mount(
+        <ModelForm open model={model} providers={[provider]} pending={false} onClose={() => {}} onSubmit={save} />,
+      );
+      expect(container.querySelector('option[value="openai/gpt-5.4"]')).toBeNull();
+      await select("套用模型模板", `qianwen-token-plan/${preset.modelId}`);
+      expect(container.querySelector<HTMLInputElement>('[name="upstreamName"]')!.value).toBe(preset.modelId);
+      expect(container.querySelector<HTMLInputElement>('[name="contextWindow"]')!.value).toBe("1000000");
+      expect(container.querySelector<HTMLInputElement>('[name="maxOutput"]')!.value).toBe("131072");
+      expect(container.querySelector<HTMLInputElement>('[name="priceIn"]')!.value).toBe(preset.priceIn);
+      expect(container.querySelector<HTMLInputElement>('[name="priceOut"]')!.value).toBe(preset.priceOut);
+      expect(container.querySelector<HTMLInputElement>('[name="priceCacheRead"]')!.value).toBe(preset.priceCacheRead);
+      expect(container.textContent).toContain("CNY / 百万 tokens");
+      expect(container.querySelector('a[href="https://platform.qianwenai.com/pricing/api"]')).not.toBeNull();
+      await enter("contextWindow", "900000");
+      await enter("maxOutput", "65536");
+      await enter("priceIn", "1.23");
+      await enter("priceOut", "4.56");
+      await enter("priceCacheRead", "0.12");
+      await submit();
+      expect(save).toHaveBeenCalledOnce();
+      expect(save.mock.calls[0]![0]).toMatchObject({
+        publicName: model.publicName,
+        providerId: model.providerId,
+        upstreamName: preset.modelId,
+        contextWindow: 900000,
+        maxOutput: 65536,
+        variants: model.variants,
+        parameters: { options: {}, body: {}, headers: {} },
+        priceIn: "1.23",
+        priceOut: "4.56",
+        priceCacheRead: "0.12",
+      });
+    },
+  );
 
-  it("preserves an existing legacy model's continuation format", async () => {
+  it("preserves parameters and prices when switching providers and applying a template without pricing", async () => {
     const save = vi.fn<(input: CreateModel) => Promise<void>>(async () => {});
     await mount(
       <ModelForm
         open
-        model={{ ...model, providerId: legacyProvider.id }}
-        providers={[legacyProvider]}
-        adapters={adapters}
-        pending={false}
-        onClose={() => {}}
-        onSubmit={save}
-      />,
-    );
-    await submit();
-    expect(save.mock.calls[0]![0]).toMatchObject({
-      providerId: legacyProvider.id,
-      thinkingLevels: ["high"],
-      reasoningFormat: "deepseek",
-    });
-  });
-
-  it("preserves levels and derives the new protocol's format when switching to a custom provider", async () => {
-    const save = vi.fn<(input: CreateModel) => Promise<void>>(async () => {});
-    await mount(
-      <ModelForm
-        open
-        model={model}
+        model={{ ...model, priceIn: "7", priceOut: "9", priceCacheRead: "2" }}
         providers={[provider, legacyProvider]}
-        adapters={adapters}
         pending={false}
         onClose={() => {}}
         onSubmit={save}
       />,
     );
     await select("Provider", legacyProvider.id);
-    await submit();
-    expect(save.mock.calls[0]![0]).toMatchObject({
-      providerId: legacyProvider.id,
-      thinkingLevels: ["high"],
-      reasoningFormat: "openai",
-    });
-  });
-
-  it.each([
-    legacyProvider,
-    { ...legacyProvider, adapterId: "openai-compatible" as const, name: "Compatible gateway" },
-    { ...legacyProvider, protocol: "anthropic" as const, name: "Custom Anthropic" },
-  ])("accepts manually entered reasoning levels for $name", async (customProvider) => {
-    const save = vi.fn<(input: CreateModel) => Promise<void>>(async () => {});
-    await mount(
-      <ModelForm
-        open
-        model={{ ...model, providerId: customProvider.id, thinkingLevels: [], reasoningFormat: "none" }}
-        providers={[customProvider]}
-        adapters={adapters}
-        pending={false}
-        onClose={() => {}}
-        onSubmit={save}
-      />,
-    );
-    expect(container.textContent).not.toContain("此连接未启用");
-    expect(container.querySelector<HTMLInputElement>('input[name="thinkingLevels"]')?.placeholder).toBe(
-      "low,medium,high",
-    );
-    await enter("thinkingLevels", "low,");
-    expect(container.querySelector<HTMLInputElement>('input[name="thinkingLevels"]')!.value).toBe("low,");
-    await enter("thinkingLevels", "low, medium，high");
+    await select("套用模型模板", "deepseek/deepseek-flash");
     await submit();
     expect(save).toHaveBeenCalledOnce();
-    expect(save.mock.calls[0]![0]).toMatchObject({ thinkingLevels: ["low", "medium", "high"] });
-    if (!customProvider.adapterId) {
-      expect(save.mock.calls[0]![0].reasoningFormat).toBe(customProvider.protocol);
-    }
+    expect(save.mock.calls[0]![0]).toMatchObject({
+      providerId: legacyProvider.id,
+      contextWindow: 1_000_000,
+      variants: model.variants,
+      priceIn: "7",
+      priceOut: "9",
+      priceCacheRead: "2",
+      supportsTools: true,
+    });
+    expect(save.mock.calls[0]![0]).not.toHaveProperty("reasoningFormat");
   });
 
-  it("lets a custom model clear reasoning levels and reports invalid input next to the field", async () => {
+  it("keeps an invalid variant draft visible and permits explicitly removing the variant", async () => {
     const save = vi.fn<(input: CreateModel) => Promise<void>>(async () => {});
     await mount(
-      <ModelForm
-        open
-        model={{ ...model, providerId: legacyProvider.id }}
-        providers={[legacyProvider]}
-        adapters={adapters}
-        pending={false}
-        onClose={() => {}}
-        onSubmit={save}
-      />,
+      <ModelForm open model={model} providers={[provider]} pending={false} onClose={() => {}} onSubmit={save} />,
     );
-    expect(container.querySelector<HTMLInputElement>('input[name="thinkingLevels"]')!.value).toBe("high");
-    await enter("thinkingLevels", "unknown");
+    await enter("variants.0.parameters", "bad json");
     await submit();
     expect(save).not.toHaveBeenCalled();
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain("等级须为");
-    await enter("thinkingLevels", "");
+    expect(container.textContent).toContain("请输入有效的 JSON 对象");
+    expect(container.querySelector<HTMLTextAreaElement>('[name="variants.0.parameters"]')!.value).toBe("bad json");
+    await press("移除");
     await submit();
-    expect(save.mock.calls[0]![0]).toMatchObject({ thinkingLevels: [], reasoningFormat: "none" });
+    expect(save.mock.calls[0]![0]).toMatchObject({ variants: [] });
   });
 
-  it("filters manually entered levels when switching back to a standard provider", async () => {
-    const save = vi.fn<(input: CreateModel) => Promise<void>>(async () => {});
+  it("queries reference metadata without overwriting prices until explicitly requested", async () => {
+    vi.stubGlobal("fetch", async () =>
+      Response.json({
+        code: 200,
+        data: [
+          {
+            source: "models.dev",
+            providerId: "alibaba",
+            modelId: model.upstreamName,
+            name: "Qwen",
+            currency: "USD",
+            priceUnit: "per-million-tokens",
+            fetchedAt: "2026-11-30T00:00:00Z",
+            contextWindow: 2_000_000,
+            maxOutput: 16384,
+            priceIn: "0.3",
+            priceOut: "0.8",
+            priceCacheRead: "0.03",
+          },
+        ],
+      }),
+    );
     await mount(
       <ModelForm
         open
-        model={{ ...model, providerId: legacyProvider.id }}
-        providers={[legacyProvider, provider]}
-        adapters={adapters}
+        model={model}
+        providers={[provider]}
         pending={false}
         onClose={() => {}}
-        onSubmit={save}
+        onSubmit={async () => {}}
       />,
     );
-    await enter("thinkingLevels", "low,high");
-    await select("Provider", provider.id);
-    expect(container.querySelector('input[name="thinkingLevels"][type="text"]')).toBeNull();
-    expect(container.querySelector<HTMLInputElement>('input[name="thinkingLevels"][value="high"]')?.checked).toBe(true);
-    await submit();
-    expect(save.mock.calls[0]![0]).toMatchObject({ providerId: provider.id, thinkingLevels: ["high"] });
-    expect(save.mock.calls[0]![0]).not.toHaveProperty("reasoningFormat");
+    await press("查询模型元数据");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(container.textContent).toContain("alibaba");
+    expect(container.querySelector<HTMLInputElement>('[name="priceIn"]')!.value).toBe("0");
+    await press("填入容量与能力");
+    expect(container.querySelector<HTMLInputElement>('[name="contextWindow"]')!.value).toBe("2000000");
+    expect(container.querySelector<HTMLInputElement>('[name="priceIn"]')!.value).toBe("0");
+    await press("填入 USD 参考价");
+    expect(container.querySelector<HTMLInputElement>('[name="priceIn"]')!.value).toBe("0.3");
   });
 });
 
-describe("provider catalog defaults", () => {
-  it("keeps typed credentials and a custom endpoint when the catalog arrives and the provider changes", async () => {
+describe("provider templates and connections", () => {
+  it.each([
+    {
+      id: "qianwen-token-plan",
+      label: "千问 Token Plan",
+      baseUrl: "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1",
+      connection: "anthropic",
+    },
+    {
+      id: "minimax-coding-plan",
+      label: "MiniMax Coding Plan / Token Plan",
+      baseUrl: "https://api.minimax.cn/anthropic",
+      connection: "openai-compatible",
+    },
+  ])("prefills subscription template $id and submits editable connection configuration", async (template) => {
     const save = vi.fn<(input: CreateProvider | UpdateProvider) => Promise<void>>(async () => {});
-    let complete!: (response: Response) => void;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(
-        () =>
-          new Promise<Response>((resolve) => {
-            complete = resolve;
-          }),
-      ),
-    );
     await mount(<ProviderForm open provider={null} pending={false} onClose={() => {}} onSubmit={save} />);
-    await enter("name", "My gateway");
+    await select("套用模板", template.id);
+    expect(container.querySelector<HTMLInputElement>('[name="baseUrl"]')!.value).toBe(template.baseUrl);
     await enter("credential", "private-key");
     await enter("baseUrl", "https://custom.example/models/v1");
-    await act(async () => {
-      complete(new Response(JSON.stringify({ code: 200, data: adapters })));
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(container.querySelector('select[aria-label="供应商"] option[value="anthropic"]')).not.toBeNull();
-    await select("供应商", "anthropic");
-    expect(container.querySelector<HTMLInputElement>('input[name="name"]')!.value).toBe("My gateway");
-    expect(container.querySelector<HTMLInputElement>('input[name="credential"]')!.value).toBe("private-key");
-    expect(container.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe(
+    await select("连接方式", template.connection);
+    expect(container.querySelector<HTMLInputElement>('[name="baseUrl"]')!.value).toBe(
       "https://custom.example/models/v1",
     );
     await submit();
     expect(save.mock.calls[0]![0]).toMatchObject({
-      adapterId: "anthropic",
-      name: "My gateway",
+      connectionType: template.connection,
+      name: template.label,
       credential: "private-key",
       baseUrl: "https://custom.example/models/v1",
     });
-    expect(save.mock.calls[0]![0]).not.toHaveProperty("protocol");
+    expect(save.mock.calls[0]![0]).not.toHaveProperty("adapterId");
+    expect(save.mock.calls[0]![0]).not.toHaveProperty("templateId");
   });
 
-  it("changes an untouched default endpoint with the selected provider", async () => {
-    client.setQueryData(["model-config", "provider-adapters"], adapters);
-    await mount(<ProviderForm open provider={null} pending={false} onClose={() => {}} onSubmit={async () => {}} />);
-    expect(container.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe(adapters[0]!.defaultBaseURL);
-    await select("供应商", "anthropic");
-    expect(container.querySelector<HTMLInputElement>('input[name="baseUrl"]')!.value).toBe(adapters[1]!.defaultBaseURL);
+  it("changes an untouched default endpoint and preserves the stored credential when editing", async () => {
+    const save = vi.fn<(input: CreateProvider | UpdateProvider) => Promise<void>>(async () => {});
+    await mount(
+      <ProviderForm
+        open
+        provider={{ ...provider, baseUrl: connections[0]!.defaultBaseURL }}
+        pending={false}
+        onClose={() => {}}
+        onSubmit={save}
+      />,
+    );
+    await select("连接方式", "anthropic");
+    expect(container.querySelector<HTMLInputElement>('[name="baseUrl"]')!.value).toBe(connections[1]!.defaultBaseURL);
+    await submit();
+    expect(save.mock.calls[0]![0]).toMatchObject({ connectionType: "anthropic" });
+    expect(save.mock.calls[0]![0]).not.toHaveProperty("credential");
   });
 });
 
@@ -424,7 +404,6 @@ describe("provider credential copy", () => {
   it("reveals the stored secret on demand and writes the plaintext to the clipboard", async () => {
     const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    client.setQueryData(["model-config", "provider-adapters"], adapters);
     const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async () => {
       return new Response(JSON.stringify({ code: 200, message: "ok", data: { credential: "sk-live-secret" } }));
     });
@@ -442,10 +421,12 @@ describe("provider credential copy", () => {
   it("does not touch the clipboard when the reveal request fails", async () => {
     const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
     Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
-    client.setQueryData(["model-config", "provider-adapters"], adapters);
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(JSON.stringify({ code: 404, message: "Provider credential not found" }), { status: 404 })),
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ code: 404, message: "Provider credential not found" }), { status: 404 }),
+      ),
     );
     await mount(<ProviderForm open provider={provider} pending={false} onClose={() => {}} onSubmit={async () => {}} />);
 
@@ -456,8 +437,8 @@ describe("provider credential copy", () => {
   });
 });
 
-describe("qianwen upstream import", () => {
-  it("prefills the registration form from an upstream draft with adapter thinking levels", async () => {
+describe("upstream import", () => {
+  it("prefills a registration draft without assuming vendor capacity or variants", async () => {
     const save = vi.fn<(input: CreateModel) => Promise<void>>(async () => {});
     await mount(
       <ModelForm
@@ -465,7 +446,6 @@ describe("qianwen upstream import", () => {
         model={null}
         draft={{ providerId: qianwenProvider.id, upstreamName: "qwen3.8-max", publicName: "qwen3.8-max" }}
         providers={[qianwenProvider]}
-        adapters={adapters}
         pending={false}
         onClose={() => {}}
         onSubmit={save}
@@ -473,26 +453,30 @@ describe("qianwen upstream import", () => {
     );
     expect(container.querySelector<HTMLInputElement>('input[name="publicName"]')!.value).toBe("qwen3.8-max");
     expect(container.querySelector<HTMLInputElement>('input[name="upstreamName"]')!.value).toBe("qwen3.8-max");
-    // qianwen adapter 暴露全部等级，供逐模型收窄。
-    expect(container.querySelector('input[value="max"]')).not.toBeNull();
+    expect(container.querySelector('[name="variants.0.id"]')).toBeNull();
     await submit();
     expect(save).toHaveBeenCalledOnce();
-    expect(save.mock.calls[0]![0]).toMatchObject({ providerId: qianwenProvider.id, upstreamName: "qwen3.8-max" });
+    expect(save.mock.calls[0]![0]).toMatchObject({
+      providerId: qianwenProvider.id,
+      upstreamName: "qwen3.8-max",
+      variants: [],
+    });
     expect(save.mock.calls[0]![0]).not.toHaveProperty("reasoningFormat");
   });
 
   it("lists upstream models, marks registered ones and hands the pick over as a draft", async () => {
     const onPick = vi.fn<(draft: { providerId: string; upstreamName: string; publicName: string }) => void>();
-    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(async () =>
-      new Response(
-        JSON.stringify({
-          code: 200,
-          data: [
-            { name: "qwen3.8-max", ownedBy: "qianwen" },
-            { name: "qwen-plus", ownedBy: null },
-          ],
-        }),
-      ),
+    const fetchMock = vi.fn<(input: RequestInfo | URL) => Promise<Response>>(
+      async () =>
+        new Response(
+          JSON.stringify({
+            code: 200,
+            data: [
+              { name: "qwen3.8-max", ownedBy: "qianwen" },
+              { name: "qwen-plus", ownedBy: null },
+            ],
+          }),
+        ),
     );
     vi.stubGlobal("fetch", fetchMock);
     await mount(

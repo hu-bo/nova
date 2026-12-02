@@ -20,7 +20,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/ui/feedback";
 import {
   ProviderForm,
   providerQueryOptions,
-  providerAdapterQueryOptions,
+  providerConnectionQueryOptions,
   useProviderCredentialCopy,
   useProviderMutations,
 } from "@/features/providers";
@@ -52,7 +52,7 @@ function matchesTerm(provider: Provider, label: string, term: string) {
 
 export function ProvidersPage() {
   const query = useQuery(providerQueryOptions());
-  const adaptersQuery = useQuery(providerAdapterQueryOptions());
+  const connectionsQuery = useQuery(providerConnectionQueryOptions());
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Provider | null>(null);
   const [confirmation, setConfirmation] = useState<Confirmation>(null);
@@ -61,7 +61,10 @@ export function ProvidersPage() {
   const { saveMutation, stateMutation, deleteMutation } = useProviderMutations(editing);
   const providers = query.data ?? [];
   const adapterLabel = (provider: Provider) =>
-    adaptersQuery.data?.find((adapter) => adapter.id === provider.adapterId)?.label ?? provider.adapterId ?? "旧配置";
+    connectionsQuery.data?.find((connection) => connection.id === provider.connectionType)?.label ??
+    provider.connectionType ??
+    provider.adapterId ??
+    "旧配置";
   const visible = providers.filter((provider) => {
     const needle = term.trim().toLowerCase();
     return !needle || matchesTerm(provider, adapterLabel(provider), needle);
@@ -108,7 +111,7 @@ export function ProvidersPage() {
             <thead>
               <tr>
                 <th className={`${tableHeadClass} font-bold`}>名称</th>
-                <th className={tableHeadClass}>供应商</th>
+                <th className={tableHeadClass}>连接方式</th>
                 <th className={tableHeadClass}>连接地址</th>
                 <th className={tableHeadClass}>凭据</th>
                 <th className={tableHeadClass}>可见范围</th>
@@ -134,20 +137,14 @@ export function ProvidersPage() {
                     </td>
                     <td className={tableCellClass}>
                       <div className="flex items-center gap-1">
-                        <ClipText
-                          text={provider.credentialMasked}
-                          className="max-w-[135px] font-mono text-[11px]"
-                        />
+                        <ClipText text={provider.credentialMasked} className="max-w-[135px] font-mono text-[11px]" />
                         <button
                           onClick={() => void copy(provider.id)}
                           aria-label={`复制 ${provider.name} 密钥`}
                           disabled={pendingId === provider.id}
                           className="grid size-6 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-surface-tertiary hover:text-accent disabled:opacity-60"
                         >
-                          <CredentialCopyIcon
-                            copied={copiedId === provider.id}
-                            pending={pendingId === provider.id}
-                          />
+                          <CredentialCopyIcon copied={copiedId === provider.id} pending={pendingId === provider.id} />
                         </button>
                       </div>
                     </td>
@@ -211,7 +208,7 @@ export function ProvidersPage() {
       <PageHeader
         eyebrow="Connections"
         title="Provider 连接"
-        description="管理模型服务的协议、HTTPS 地址和加密凭据。模型请求仍由 adapter 直连上游。"
+        description="管理模型服务的连接方式、地址与凭据，各模型独立配置容量、价格和能力。"
         action={
           <Button
             variant="primary"

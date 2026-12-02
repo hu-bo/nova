@@ -365,18 +365,18 @@ export function useConversationComposer(options: ConversationComposerOptions) {
     [modelSettings.profiles],
   );
   const reasoningEfforts = useMemo(
-    () =>
-      (selectedProfile?.thinkingLevels ?? []).map((level) => ({
-        value: level,
-        label: REASONING_LABELS[level] ?? level,
+    () => [
+      { value: '', label: '默认参数' },
+      ...(selectedProfile?.variants ?? []).map((variant) => ({
+        value: variant.id,
+        label: variant.label ?? REASONING_LABELS[variant.id] ?? variant.id,
       })),
-    [selectedProfile?.thinkingLevels],
+    ],
+    [selectedProfile?.variants],
   );
   const reasoningEffort = reasoningEfforts.some((entry) => entry.value === storedReasoning)
     ? storedReasoning
-    : (reasoningEfforts.find((entry) => entry.value === 'medium')?.value ??
-      reasoningEfforts[0]?.value ??
-      '');
+    : '';
 
   useEffect(() => {
     optionStore.set({

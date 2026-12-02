@@ -24,6 +24,7 @@ import type {
   CreateUserModelProfile200,
   CreateUserModelProfileBody,
   DeleteUserModelProfile200,
+  ListUserProviderConnections200Item,
   UpdateUserModelProfile200,
   UpdateUserModelProfileBody
 } from './projectsAPI.schemas';
@@ -55,6 +56,100 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   }
   return result;
 };
+
+export const getListUserProviderConnectionsUrl = () => {
+
+
+
+
+  return `/api/model-profiles/connections`
+}
+
+export const listUserProviderConnections = async ( options?: Parameters<typeof apiFetch>[1]): Promise<ListUserProviderConnections200Item[]> => {
+
+  return apiFetch<ListUserProviderConnections200Item[]>(getListUserProviderConnectionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListUserProviderConnectionsQueryKey = () => {
+    return [
+    `/api/model-profiles/connections`
+    ] as const;
+    }
+
+
+export const getListUserProviderConnectionsQueryOptions = <TData = Awaited<ReturnType<typeof listUserProviderConnections>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listUserProviderConnections>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListUserProviderConnectionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listUserProviderConnections>>> = ({ signal }) => listUserProviderConnections({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listUserProviderConnections>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListUserProviderConnectionsQueryResult = NonNullable<Awaited<ReturnType<typeof listUserProviderConnections>>>
+export type ListUserProviderConnectionsQueryError = ErrorType<void>
+
+
+export function useListUserProviderConnections<TData = Awaited<ReturnType<typeof listUserProviderConnections>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listUserProviderConnections>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listUserProviderConnections>>,
+          TError,
+          Awaited<ReturnType<typeof listUserProviderConnections>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListUserProviderConnections<TData = Awaited<ReturnType<typeof listUserProviderConnections>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listUserProviderConnections>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listUserProviderConnections>>,
+          TError,
+          Awaited<ReturnType<typeof listUserProviderConnections>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListUserProviderConnections<TData = Awaited<ReturnType<typeof listUserProviderConnections>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listUserProviderConnections>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListUserProviderConnections<TData = Awaited<ReturnType<typeof listUserProviderConnections>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listUserProviderConnections>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListUserProviderConnectionsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
 
 export const getCreateUserModelProfileUrl = () => {
 

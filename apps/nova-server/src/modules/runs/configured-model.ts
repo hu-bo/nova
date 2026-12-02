@@ -1,8 +1,9 @@
 import { FrameworkError, type PluginDefinition } from "@nnova/harness";
-import { aiSdkModelPlugin, resolveProviderId } from "@nnova/harness/plugins/model-ai-sdk";
+import { aiSdkModelPlugin } from "@nova/model-provider";
 import type { FastifyBaseLogger } from "fastify";
 import type { ModelRow, ProviderRow } from "../model-config/index.js";
 import type { UploadStorage } from "../attachments/index.js";
+import { effectiveModelConnection } from "../model-config/index.js";
 
 type Route = { model: ModelRow; provider: ProviderRow; credential: string };
 
@@ -12,19 +13,18 @@ export function configuredModelPlugin(
   uploads: UploadStorage,
   ownerUserId: string,
   logger: FastifyBaseLogger,
+  variantId?: string,
 ): PluginDefinition {
   const { model, provider } = route;
+  const connection = effectiveModelConnection(provider, model);
   return aiSdkModelPlugin(
     {
       defaultModel: model.id,
       models: [
         {
           id: model.id,
-          provider: resolveProviderId({
-            ...(provider.adapterId ? { provider: provider.adapterId } : {}),
-            protocol: provider.protocol,
-            reasoningFormat: model.reasoningFormat,
-          }),
+          ...connection,
+          ...(variantId ? { variantId } : {}),
           baseURL: provider.baseUrl,
           apiKey: route.credential,
           model: model.upstreamName,
@@ -32,8 +32,8 @@ export function configuredModelPlugin(
           maxOutputTokens: model.maxOutput,
           images: model.supportsImages,
           files: false,
+          tools: model.supportsTools ?? true,
           parallelToolCalls: model.parallelToolCalls,
-          reasoningFormat: model.reasoningFormat,
         },
       ],
       maxConcurrentRequests: 1,

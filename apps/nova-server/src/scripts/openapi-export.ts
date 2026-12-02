@@ -25,6 +25,9 @@ const httpMethods = new Set(["get", "post", "put", "patch", "delete", "options",
 async function modelConsoleSnapshot(document: unknown) {
   const current = snapshotSchema.parse(JSON.parse(await readFile(output, "utf8")));
   const source = snapshotSchema.parse(document);
+  for (const path of Object.keys(current.paths)) {
+    if (path.startsWith("/admin/model-config/") && !source.paths[path]) delete current.paths[path];
+  }
   for (const [path, item] of Object.entries(source.paths)) {
     if (!path.startsWith("/admin/model-config/")) continue;
     const projected = structuredClone(item);
@@ -57,8 +60,10 @@ async function modelConsoleSnapshot(document: unknown) {
     current.paths[path] = projected;
   }
   const components = current.components ?? {};
+  // Generated schemas belong to this export; merging retains references to removed schemas.
+  components.schemas = source.components?.schemas ?? {};
   for (const [name, definitions] of Object.entries(source.components ?? {}))
-    components[name] = { ...components[name], ...definitions };
+    if (name !== "schemas") components[name] = { ...components[name], ...definitions };
   current.components = components;
   return current;
 }

@@ -1006,17 +1006,6 @@ export const RenameConversation200ConfigurationMode = {
   auto: 'auto',
 } as const;
 
-export type RenameConversation200ConfigurationReasoningEffort = typeof RenameConversation200ConfigurationReasoningEffort[keyof typeof RenameConversation200ConfigurationReasoningEffort];
-
-
-export const RenameConversation200ConfigurationReasoningEffort = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
-
 export type RenameConversation200ConfigurationBudget = {
   /**
      * @maximum 9007199254740991
@@ -1041,7 +1030,12 @@ export type RenameConversation200Configuration = {
      */
   modelId: string | null;
   mode: RenameConversation200ConfigurationMode;
-  reasoningEffort?: RenameConversation200ConfigurationReasoningEffort;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  reasoningEffort?: string;
   /**
      * @minLength 1
      * @maxLength 128
@@ -1192,17 +1186,6 @@ export const ListConversations200ItemsItemConfigurationMode = {
   auto: 'auto',
 } as const;
 
-export type ListConversations200ItemsItemConfigurationReasoningEffort = typeof ListConversations200ItemsItemConfigurationReasoningEffort[keyof typeof ListConversations200ItemsItemConfigurationReasoningEffort];
-
-
-export const ListConversations200ItemsItemConfigurationReasoningEffort = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
-
 export type ListConversations200ItemsItemConfigurationBudget = {
   /**
      * @maximum 9007199254740991
@@ -1227,7 +1210,12 @@ export type ListConversations200ItemsItemConfiguration = {
      */
   modelId: string | null;
   mode: ListConversations200ItemsItemConfigurationMode;
-  reasoningEffort?: ListConversations200ItemsItemConfigurationReasoningEffort;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  reasoningEffort?: string;
   /**
      * @minLength 1
      * @maxLength 128
@@ -1309,17 +1297,6 @@ export const CreateConversationBodyConfigurationMode = {
   auto: 'auto',
 } as const;
 
-export type CreateConversationBodyConfigurationReasoningEffort = typeof CreateConversationBodyConfigurationReasoningEffort[keyof typeof CreateConversationBodyConfigurationReasoningEffort];
-
-
-export const CreateConversationBodyConfigurationReasoningEffort = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
-
 export type CreateConversationBodyConfigurationBudget = {
   /**
      * @maximum 9007199254740991
@@ -1344,7 +1321,12 @@ export type CreateConversationBodyConfiguration = {
      */
   modelId?: string | null;
   mode?: CreateConversationBodyConfigurationMode;
-  reasoningEffort?: CreateConversationBodyConfigurationReasoningEffort;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  reasoningEffort?: string;
   /**
      * @minLength 1
      * @maxLength 128
@@ -1577,17 +1559,6 @@ export const CreateConversation200ConfigurationMode = {
   auto: 'auto',
 } as const;
 
-export type CreateConversation200ConfigurationReasoningEffort = typeof CreateConversation200ConfigurationReasoningEffort[keyof typeof CreateConversation200ConfigurationReasoningEffort];
-
-
-export const CreateConversation200ConfigurationReasoningEffort = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
-
 export type CreateConversation200ConfigurationBudget = {
   /**
      * @maximum 9007199254740991
@@ -1612,7 +1583,12 @@ export type CreateConversation200Configuration = {
      */
   modelId: string | null;
   mode: CreateConversation200ConfigurationMode;
-  reasoningEffort?: CreateConversation200ConfigurationReasoningEffort;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  reasoningEffort?: string;
   /**
      * @minLength 1
      * @maxLength 128
@@ -1702,17 +1678,6 @@ export const GetConversationSnapshot200ConversationConfigurationMode = {
   auto: 'auto',
 } as const;
 
-export type GetConversationSnapshot200ConversationConfigurationReasoningEffort = typeof GetConversationSnapshot200ConversationConfigurationReasoningEffort[keyof typeof GetConversationSnapshot200ConversationConfigurationReasoningEffort];
-
-
-export const GetConversationSnapshot200ConversationConfigurationReasoningEffort = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
-
 export type GetConversationSnapshot200ConversationConfigurationBudget = {
   /**
      * @maximum 9007199254740991
@@ -1737,7 +1702,12 @@ export type GetConversationSnapshot200ConversationConfiguration = {
      */
   modelId: string | null;
   mode: GetConversationSnapshot200ConversationConfigurationMode;
-  reasoningEffort?: GetConversationSnapshot200ConversationConfigurationReasoningEffort;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  reasoningEffort?: string;
   /**
      * @minLength 1
      * @maxLength 128
@@ -2689,17 +2659,6 @@ export const GetConversationSnapshot200PendingInputsItemInputConfigurationMode =
   auto: 'auto',
 } as const;
 
-export type GetConversationSnapshot200PendingInputsItemInputConfigurationReasoningEffort = typeof GetConversationSnapshot200PendingInputsItemInputConfigurationReasoningEffort[keyof typeof GetConversationSnapshot200PendingInputsItemInputConfigurationReasoningEffort];
-
-
-export const GetConversationSnapshot200PendingInputsItemInputConfigurationReasoningEffort = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
-
 export type GetConversationSnapshot200PendingInputsItemInputConfigurationBudget = {
   /**
      * @maximum 9007199254740991
@@ -2724,7 +2683,12 @@ export type GetConversationSnapshot200PendingInputsItemInputConfiguration = {
      */
   modelId: string | null;
   mode: GetConversationSnapshot200PendingInputsItemInputConfigurationMode;
-  reasoningEffort?: GetConversationSnapshot200PendingInputsItemInputConfigurationReasoningEffort;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  reasoningEffort?: string;
   /**
      * @minLength 1
      * @maxLength 128
@@ -3208,17 +3172,6 @@ export const AppendConversationInputBodyConfigurationMode = {
   auto: 'auto',
 } as const;
 
-export type AppendConversationInputBodyConfigurationReasoningEffort = typeof AppendConversationInputBodyConfigurationReasoningEffort[keyof typeof AppendConversationInputBodyConfigurationReasoningEffort];
-
-
-export const AppendConversationInputBodyConfigurationReasoningEffort = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
-
 export type AppendConversationInputBodyConfigurationBudget = {
   /**
      * @maximum 9007199254740991
@@ -3243,7 +3196,12 @@ export type AppendConversationInputBodyConfiguration = {
      */
   modelId?: string | null;
   mode?: AppendConversationInputBodyConfigurationMode;
-  reasoningEffort?: AppendConversationInputBodyConfigurationReasoningEffort;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  reasoningEffort?: string;
   /**
      * @minLength 1
      * @maxLength 128
@@ -4691,17 +4649,6 @@ export type ListSpecs200 = {
   nextCursor: string | null;
 };
 
-export type CreateSpecBodyConfigurationReasoningEffort = typeof CreateSpecBodyConfigurationReasoningEffort[keyof typeof CreateSpecBodyConfigurationReasoningEffort];
-
-
-export const CreateSpecBodyConfigurationReasoningEffort = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
-
 export type CreateSpecBodyConfiguration = {
   /** @minLength 1 */
   backendId: string;
@@ -4710,7 +4657,12 @@ export type CreateSpecBodyConfiguration = {
      * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   modelId: string | null;
-  reasoningEffort?: CreateSpecBodyConfigurationReasoningEffort;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  reasoningEffort?: string;
 };
 
 export type CreateSpecBody = {
@@ -5445,17 +5397,6 @@ export const GenerateSpecDraftBodyStage = {
   tasks: 'tasks',
 } as const;
 
-export type GenerateSpecDraftBodyConfigurationReasoningEffort = typeof GenerateSpecDraftBodyConfigurationReasoningEffort[keyof typeof GenerateSpecDraftBodyConfigurationReasoningEffort];
-
-
-export const GenerateSpecDraftBodyConfigurationReasoningEffort = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
-
 export type GenerateSpecDraftBodyConfiguration = {
   /** @minLength 1 */
   backendId: string;
@@ -5464,7 +5405,12 @@ export type GenerateSpecDraftBodyConfiguration = {
      * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   modelId: string | null;
-  reasoningEffort?: GenerateSpecDraftBodyConfigurationReasoningEffort;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  reasoningEffort?: string;
 };
 
 export type GenerateSpecDraftBody = {
@@ -5491,17 +5437,6 @@ export type GenerateSpecDraft202 = {
   runId: string | null;
 };
 
-export type StartSpecTaskAttemptBodyConfigurationReasoningEffort = typeof StartSpecTaskAttemptBodyConfigurationReasoningEffort[keyof typeof StartSpecTaskAttemptBodyConfigurationReasoningEffort];
-
-
-export const StartSpecTaskAttemptBodyConfigurationReasoningEffort = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
-
 export type StartSpecTaskAttemptBodyConfiguration = {
   /** @minLength 1 */
   backendId: string;
@@ -5510,7 +5445,12 @@ export type StartSpecTaskAttemptBodyConfiguration = {
      * @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
      */
   modelId: string | null;
-  reasoningEffort?: StartSpecTaskAttemptBodyConfigurationReasoningEffort;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  reasoningEffort?: string;
 };
 
 export type StartSpecTaskAttemptBody = {
@@ -7076,30 +7016,70 @@ export type GetClientConfig200ModelsItemProvider = typeof GetClientConfig200Mode
 export const GetClientConfig200ModelsItemProvider = {
   openai: 'openai',
   anthropic: 'anthropic',
+  gemini: 'gemini',
 } as const;
 
-export type GetClientConfig200ModelsItemReasoningFormat = typeof GetClientConfig200ModelsItemReasoningFormat[keyof typeof GetClientConfig200ModelsItemReasoningFormat];
+export type GetClientConfig200ModelsItemConnectionType = typeof GetClientConfig200ModelsItemConnectionType[keyof typeof GetClientConfig200ModelsItemConnectionType];
 
 
-export const GetClientConfig200ModelsItemReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
+export const GetClientConfig200ModelsItemConnectionType = {
+  'openai-chat': 'openai-chat',
+  'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
   anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
+  gemini: 'gemini',
 } as const;
 
-export type GetClientConfig200ModelsItemThinkingLevelsItem = typeof GetClientConfig200ModelsItemThinkingLevelsItem[keyof typeof GetClientConfig200ModelsItemThinkingLevelsItem];
+export type GetClientConfig200ModelsItemParametersOptions = {[key: string]: unknown};
 
+export type GetClientConfig200ModelsItemParametersBody = {[key: string]: unknown};
 
-export const GetClientConfig200ModelsItemThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
+export type GetClientConfig200ModelsItemParametersHeaders = {[key: string]: string};
+
+export type GetClientConfig200ModelsItemParameters = {
+  options?: GetClientConfig200ModelsItemParametersOptions;
+  body?: GetClientConfig200ModelsItemParametersBody;
+  headers?: GetClientConfig200ModelsItemParametersHeaders;
+};
+
+export type GetClientConfig200ModelsItemProviderParametersOptions = {[key: string]: unknown};
+
+export type GetClientConfig200ModelsItemProviderParametersBody = {[key: string]: unknown};
+
+export type GetClientConfig200ModelsItemProviderParametersHeaders = {[key: string]: string};
+
+export type GetClientConfig200ModelsItemProviderParameters = {
+  options?: GetClientConfig200ModelsItemProviderParametersOptions;
+  body?: GetClientConfig200ModelsItemProviderParametersBody;
+  headers?: GetClientConfig200ModelsItemProviderParametersHeaders;
+};
+
+export type GetClientConfig200ModelsItemVariantsItemParametersOptions = {[key: string]: unknown};
+
+export type GetClientConfig200ModelsItemVariantsItemParametersBody = {[key: string]: unknown};
+
+export type GetClientConfig200ModelsItemVariantsItemParametersHeaders = {[key: string]: string};
+
+export type GetClientConfig200ModelsItemVariantsItemParameters = {
+  options?: GetClientConfig200ModelsItemVariantsItemParametersOptions;
+  body?: GetClientConfig200ModelsItemVariantsItemParametersBody;
+  headers?: GetClientConfig200ModelsItemVariantsItemParametersHeaders;
+};
+
+export type GetClientConfig200ModelsItemVariantsItem = {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  label?: string;
+  parameters: GetClientConfig200ModelsItemVariantsItemParameters;
+};
 
 export type GetClientConfig200ModelsItem = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -7107,6 +7087,14 @@ export type GetClientConfig200ModelsItem = {
   label: string;
   name: string;
   provider: GetClientConfig200ModelsItemProvider;
+  connectionType?: GetClientConfig200ModelsItemConnectionType;
+  parameters?: GetClientConfig200ModelsItemParameters;
+  providerParameters?: GetClientConfig200ModelsItemProviderParameters;
+  /**
+     * @maxItems 32
+     * @nullable
+     */
+  variants?: GetClientConfig200ModelsItemVariantsItem[] | null;
   providerName: string;
   endpoint?: string;
   editable: boolean;
@@ -7120,10 +7108,20 @@ export type GetClientConfig200ModelsItem = {
      * @maximum 9007199254740991
      */
   maxOutput: number;
-  reasoningFormat: GetClientConfig200ModelsItemReasoningFormat;
-  thinkingLevels: GetClientConfig200ModelsItemThinkingLevelsItem[];
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  reasoningFormat: string;
+  /**
+     * @items.minLength 1
+     * @items.maxLength 64
+     * @items.pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  thinkingLevels: string[];
   parallelToolCalls: boolean;
   supportsImages: boolean;
+  supportsTools: boolean;
   priceVersion: string;
   capabilities: string[];
   deprecated: boolean;
@@ -7134,36 +7132,93 @@ export type GetClientConfig200 = {
   models: GetClientConfig200ModelsItem[];
 };
 
+export type ListUserProviderConnections200ItemId = typeof ListUserProviderConnections200ItemId[keyof typeof ListUserProviderConnections200ItemId];
+
+
+export const ListUserProviderConnections200ItemId = {
+  'openai-chat': 'openai-chat',
+  'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
+  anthropic: 'anthropic',
+  gemini: 'gemini',
+} as const;
+
+export type ListUserProviderConnections200Item = {
+  id: ListUserProviderConnections200ItemId;
+  label: string;
+  defaultBaseURL: string;
+};
+
 export type CreateUserModelProfileBodyProvider = typeof CreateUserModelProfileBodyProvider[keyof typeof CreateUserModelProfileBodyProvider];
 
 
 export const CreateUserModelProfileBodyProvider = {
   openai: 'openai',
   anthropic: 'anthropic',
+  gemini: 'gemini',
 } as const;
 
-export type CreateUserModelProfileBodyThinkingLevelsItem = typeof CreateUserModelProfileBodyThinkingLevelsItem[keyof typeof CreateUserModelProfileBodyThinkingLevelsItem];
+export type CreateUserModelProfileBodyConnectionType = typeof CreateUserModelProfileBodyConnectionType[keyof typeof CreateUserModelProfileBodyConnectionType];
 
 
-export const CreateUserModelProfileBodyThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
-
-export type CreateUserModelProfileBodyReasoningFormat = typeof CreateUserModelProfileBodyReasoningFormat[keyof typeof CreateUserModelProfileBodyReasoningFormat];
-
-
-export const CreateUserModelProfileBodyReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
+export const CreateUserModelProfileBodyConnectionType = {
+  'openai-chat': 'openai-chat',
+  'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
   anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
+  gemini: 'gemini',
 } as const;
+
+export type CreateUserModelProfileBodyParametersOptions = {[key: string]: unknown};
+
+export type CreateUserModelProfileBodyParametersBody = {[key: string]: unknown};
+
+export type CreateUserModelProfileBodyParametersHeaders = {[key: string]: string};
+
+export type CreateUserModelProfileBodyParameters = {
+  options?: CreateUserModelProfileBodyParametersOptions;
+  body?: CreateUserModelProfileBodyParametersBody;
+  headers?: CreateUserModelProfileBodyParametersHeaders;
+};
+
+export type CreateUserModelProfileBodyProviderParametersOptions = {[key: string]: unknown};
+
+export type CreateUserModelProfileBodyProviderParametersBody = {[key: string]: unknown};
+
+export type CreateUserModelProfileBodyProviderParametersHeaders = {[key: string]: string};
+
+export type CreateUserModelProfileBodyProviderParameters = {
+  options?: CreateUserModelProfileBodyProviderParametersOptions;
+  body?: CreateUserModelProfileBodyProviderParametersBody;
+  headers?: CreateUserModelProfileBodyProviderParametersHeaders;
+};
+
+export type CreateUserModelProfileBodyVariantsItemParametersOptions = {[key: string]: unknown};
+
+export type CreateUserModelProfileBodyVariantsItemParametersBody = {[key: string]: unknown};
+
+export type CreateUserModelProfileBodyVariantsItemParametersHeaders = {[key: string]: string};
+
+export type CreateUserModelProfileBodyVariantsItemParameters = {
+  options?: CreateUserModelProfileBodyVariantsItemParametersOptions;
+  body?: CreateUserModelProfileBodyVariantsItemParametersBody;
+  headers?: CreateUserModelProfileBodyVariantsItemParametersHeaders;
+};
+
+export type CreateUserModelProfileBodyVariantsItem = {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  label?: string;
+  parameters?: CreateUserModelProfileBodyVariantsItemParameters;
+};
 
 export type CreateUserModelProfileBody = {
   /**
@@ -7172,6 +7227,11 @@ export type CreateUserModelProfileBody = {
      */
   providerName: string;
   provider: CreateUserModelProfileBodyProvider;
+  connectionType: CreateUserModelProfileBodyConnectionType;
+  parameters?: CreateUserModelProfileBodyParameters;
+  providerParameters?: CreateUserModelProfileBodyProviderParameters;
+  /** @maxItems 32 */
+  variants?: CreateUserModelProfileBodyVariantsItem[];
   /** @maxLength 2048 */
   endpoint: string;
   /**
@@ -7189,11 +7249,9 @@ export type CreateUserModelProfileBody = {
      * @exclusiveMinimum 0
      */
   maxOutput: number;
-  /** @maxItems 5 */
-  thinkingLevels: CreateUserModelProfileBodyThinkingLevelsItem[];
-  reasoningFormat: CreateUserModelProfileBodyReasoningFormat;
   parallelToolCalls: boolean;
   supportsImages: boolean;
+  supportsTools?: boolean;
   /**
      * @minLength 1
      * @maxLength 4096
@@ -7207,30 +7265,70 @@ export type CreateUserModelProfile200Provider = typeof CreateUserModelProfile200
 export const CreateUserModelProfile200Provider = {
   openai: 'openai',
   anthropic: 'anthropic',
+  gemini: 'gemini',
 } as const;
 
-export type CreateUserModelProfile200ReasoningFormat = typeof CreateUserModelProfile200ReasoningFormat[keyof typeof CreateUserModelProfile200ReasoningFormat];
+export type CreateUserModelProfile200ConnectionType = typeof CreateUserModelProfile200ConnectionType[keyof typeof CreateUserModelProfile200ConnectionType];
 
 
-export const CreateUserModelProfile200ReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
+export const CreateUserModelProfile200ConnectionType = {
+  'openai-chat': 'openai-chat',
+  'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
   anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
+  gemini: 'gemini',
 } as const;
 
-export type CreateUserModelProfile200ThinkingLevelsItem = typeof CreateUserModelProfile200ThinkingLevelsItem[keyof typeof CreateUserModelProfile200ThinkingLevelsItem];
+export type CreateUserModelProfile200ParametersOptions = {[key: string]: unknown};
 
+export type CreateUserModelProfile200ParametersBody = {[key: string]: unknown};
 
-export const CreateUserModelProfile200ThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
+export type CreateUserModelProfile200ParametersHeaders = {[key: string]: string};
+
+export type CreateUserModelProfile200Parameters = {
+  options?: CreateUserModelProfile200ParametersOptions;
+  body?: CreateUserModelProfile200ParametersBody;
+  headers?: CreateUserModelProfile200ParametersHeaders;
+};
+
+export type CreateUserModelProfile200ProviderParametersOptions = {[key: string]: unknown};
+
+export type CreateUserModelProfile200ProviderParametersBody = {[key: string]: unknown};
+
+export type CreateUserModelProfile200ProviderParametersHeaders = {[key: string]: string};
+
+export type CreateUserModelProfile200ProviderParameters = {
+  options?: CreateUserModelProfile200ProviderParametersOptions;
+  body?: CreateUserModelProfile200ProviderParametersBody;
+  headers?: CreateUserModelProfile200ProviderParametersHeaders;
+};
+
+export type CreateUserModelProfile200VariantsItemParametersOptions = {[key: string]: unknown};
+
+export type CreateUserModelProfile200VariantsItemParametersBody = {[key: string]: unknown};
+
+export type CreateUserModelProfile200VariantsItemParametersHeaders = {[key: string]: string};
+
+export type CreateUserModelProfile200VariantsItemParameters = {
+  options?: CreateUserModelProfile200VariantsItemParametersOptions;
+  body?: CreateUserModelProfile200VariantsItemParametersBody;
+  headers?: CreateUserModelProfile200VariantsItemParametersHeaders;
+};
+
+export type CreateUserModelProfile200VariantsItem = {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  label?: string;
+  parameters: CreateUserModelProfile200VariantsItemParameters;
+};
 
 export type CreateUserModelProfile200 = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -7238,6 +7336,14 @@ export type CreateUserModelProfile200 = {
   label: string;
   name: string;
   provider: CreateUserModelProfile200Provider;
+  connectionType?: CreateUserModelProfile200ConnectionType;
+  parameters?: CreateUserModelProfile200Parameters;
+  providerParameters?: CreateUserModelProfile200ProviderParameters;
+  /**
+     * @maxItems 32
+     * @nullable
+     */
+  variants?: CreateUserModelProfile200VariantsItem[] | null;
   providerName: string;
   endpoint?: string;
   editable: boolean;
@@ -7251,10 +7357,20 @@ export type CreateUserModelProfile200 = {
      * @maximum 9007199254740991
      */
   maxOutput: number;
-  reasoningFormat: CreateUserModelProfile200ReasoningFormat;
-  thinkingLevels: CreateUserModelProfile200ThinkingLevelsItem[];
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  reasoningFormat: string;
+  /**
+     * @items.minLength 1
+     * @items.maxLength 64
+     * @items.pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  thinkingLevels: string[];
   parallelToolCalls: boolean;
   supportsImages: boolean;
+  supportsTools: boolean;
   priceVersion: string;
   capabilities: string[];
   deprecated: boolean;
@@ -7266,30 +7382,70 @@ export type UpdateUserModelProfileBodyProvider = typeof UpdateUserModelProfileBo
 export const UpdateUserModelProfileBodyProvider = {
   openai: 'openai',
   anthropic: 'anthropic',
+  gemini: 'gemini',
 } as const;
 
-export type UpdateUserModelProfileBodyThinkingLevelsItem = typeof UpdateUserModelProfileBodyThinkingLevelsItem[keyof typeof UpdateUserModelProfileBodyThinkingLevelsItem];
+export type UpdateUserModelProfileBodyConnectionType = typeof UpdateUserModelProfileBodyConnectionType[keyof typeof UpdateUserModelProfileBodyConnectionType];
 
 
-export const UpdateUserModelProfileBodyThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
-
-export type UpdateUserModelProfileBodyReasoningFormat = typeof UpdateUserModelProfileBodyReasoningFormat[keyof typeof UpdateUserModelProfileBodyReasoningFormat];
-
-
-export const UpdateUserModelProfileBodyReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
+export const UpdateUserModelProfileBodyConnectionType = {
+  'openai-chat': 'openai-chat',
+  'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
   anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
+  gemini: 'gemini',
 } as const;
+
+export type UpdateUserModelProfileBodyParametersOptions = {[key: string]: unknown};
+
+export type UpdateUserModelProfileBodyParametersBody = {[key: string]: unknown};
+
+export type UpdateUserModelProfileBodyParametersHeaders = {[key: string]: string};
+
+export type UpdateUserModelProfileBodyParameters = {
+  options?: UpdateUserModelProfileBodyParametersOptions;
+  body?: UpdateUserModelProfileBodyParametersBody;
+  headers?: UpdateUserModelProfileBodyParametersHeaders;
+};
+
+export type UpdateUserModelProfileBodyProviderParametersOptions = {[key: string]: unknown};
+
+export type UpdateUserModelProfileBodyProviderParametersBody = {[key: string]: unknown};
+
+export type UpdateUserModelProfileBodyProviderParametersHeaders = {[key: string]: string};
+
+export type UpdateUserModelProfileBodyProviderParameters = {
+  options?: UpdateUserModelProfileBodyProviderParametersOptions;
+  body?: UpdateUserModelProfileBodyProviderParametersBody;
+  headers?: UpdateUserModelProfileBodyProviderParametersHeaders;
+};
+
+export type UpdateUserModelProfileBodyVariantsItemParametersOptions = {[key: string]: unknown};
+
+export type UpdateUserModelProfileBodyVariantsItemParametersBody = {[key: string]: unknown};
+
+export type UpdateUserModelProfileBodyVariantsItemParametersHeaders = {[key: string]: string};
+
+export type UpdateUserModelProfileBodyVariantsItemParameters = {
+  options?: UpdateUserModelProfileBodyVariantsItemParametersOptions;
+  body?: UpdateUserModelProfileBodyVariantsItemParametersBody;
+  headers?: UpdateUserModelProfileBodyVariantsItemParametersHeaders;
+};
+
+export type UpdateUserModelProfileBodyVariantsItem = {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  label?: string;
+  parameters?: UpdateUserModelProfileBodyVariantsItemParameters;
+};
 
 export type UpdateUserModelProfileBody = {
   /**
@@ -7298,6 +7454,11 @@ export type UpdateUserModelProfileBody = {
      */
   providerName: string;
   provider: UpdateUserModelProfileBodyProvider;
+  connectionType: UpdateUserModelProfileBodyConnectionType;
+  parameters?: UpdateUserModelProfileBodyParameters;
+  providerParameters?: UpdateUserModelProfileBodyProviderParameters;
+  /** @maxItems 32 */
+  variants?: UpdateUserModelProfileBodyVariantsItem[];
   /** @maxLength 2048 */
   endpoint: string;
   /**
@@ -7315,11 +7476,9 @@ export type UpdateUserModelProfileBody = {
      * @exclusiveMinimum 0
      */
   maxOutput: number;
-  /** @maxItems 5 */
-  thinkingLevels: UpdateUserModelProfileBodyThinkingLevelsItem[];
-  reasoningFormat: UpdateUserModelProfileBodyReasoningFormat;
   parallelToolCalls: boolean;
   supportsImages: boolean;
+  supportsTools?: boolean;
   /**
      * @minLength 1
      * @maxLength 4096
@@ -7333,30 +7492,70 @@ export type UpdateUserModelProfile200Provider = typeof UpdateUserModelProfile200
 export const UpdateUserModelProfile200Provider = {
   openai: 'openai',
   anthropic: 'anthropic',
+  gemini: 'gemini',
 } as const;
 
-export type UpdateUserModelProfile200ReasoningFormat = typeof UpdateUserModelProfile200ReasoningFormat[keyof typeof UpdateUserModelProfile200ReasoningFormat];
+export type UpdateUserModelProfile200ConnectionType = typeof UpdateUserModelProfile200ConnectionType[keyof typeof UpdateUserModelProfile200ConnectionType];
 
 
-export const UpdateUserModelProfile200ReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
+export const UpdateUserModelProfile200ConnectionType = {
+  'openai-chat': 'openai-chat',
+  'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
   anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
+  gemini: 'gemini',
 } as const;
 
-export type UpdateUserModelProfile200ThinkingLevelsItem = typeof UpdateUserModelProfile200ThinkingLevelsItem[keyof typeof UpdateUserModelProfile200ThinkingLevelsItem];
+export type UpdateUserModelProfile200ParametersOptions = {[key: string]: unknown};
 
+export type UpdateUserModelProfile200ParametersBody = {[key: string]: unknown};
 
-export const UpdateUserModelProfile200ThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
+export type UpdateUserModelProfile200ParametersHeaders = {[key: string]: string};
+
+export type UpdateUserModelProfile200Parameters = {
+  options?: UpdateUserModelProfile200ParametersOptions;
+  body?: UpdateUserModelProfile200ParametersBody;
+  headers?: UpdateUserModelProfile200ParametersHeaders;
+};
+
+export type UpdateUserModelProfile200ProviderParametersOptions = {[key: string]: unknown};
+
+export type UpdateUserModelProfile200ProviderParametersBody = {[key: string]: unknown};
+
+export type UpdateUserModelProfile200ProviderParametersHeaders = {[key: string]: string};
+
+export type UpdateUserModelProfile200ProviderParameters = {
+  options?: UpdateUserModelProfile200ProviderParametersOptions;
+  body?: UpdateUserModelProfile200ProviderParametersBody;
+  headers?: UpdateUserModelProfile200ProviderParametersHeaders;
+};
+
+export type UpdateUserModelProfile200VariantsItemParametersOptions = {[key: string]: unknown};
+
+export type UpdateUserModelProfile200VariantsItemParametersBody = {[key: string]: unknown};
+
+export type UpdateUserModelProfile200VariantsItemParametersHeaders = {[key: string]: string};
+
+export type UpdateUserModelProfile200VariantsItemParameters = {
+  options?: UpdateUserModelProfile200VariantsItemParametersOptions;
+  body?: UpdateUserModelProfile200VariantsItemParametersBody;
+  headers?: UpdateUserModelProfile200VariantsItemParametersHeaders;
+};
+
+export type UpdateUserModelProfile200VariantsItem = {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  label?: string;
+  parameters: UpdateUserModelProfile200VariantsItemParameters;
+};
 
 export type UpdateUserModelProfile200 = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
@@ -7364,6 +7563,14 @@ export type UpdateUserModelProfile200 = {
   label: string;
   name: string;
   provider: UpdateUserModelProfile200Provider;
+  connectionType?: UpdateUserModelProfile200ConnectionType;
+  parameters?: UpdateUserModelProfile200Parameters;
+  providerParameters?: UpdateUserModelProfile200ProviderParameters;
+  /**
+     * @maxItems 32
+     * @nullable
+     */
+  variants?: UpdateUserModelProfile200VariantsItem[] | null;
   providerName: string;
   endpoint?: string;
   editable: boolean;
@@ -7377,10 +7584,20 @@ export type UpdateUserModelProfile200 = {
      * @maximum 9007199254740991
      */
   maxOutput: number;
-  reasoningFormat: UpdateUserModelProfile200ReasoningFormat;
-  thinkingLevels: UpdateUserModelProfile200ThinkingLevelsItem[];
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  reasoningFormat: string;
+  /**
+     * @items.minLength 1
+     * @items.maxLength 64
+     * @items.pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  thinkingLevels: string[];
   parallelToolCalls: boolean;
   supportsImages: boolean;
+  supportsTools: boolean;
   priceVersion: string;
   capabilities: string[];
   deprecated: boolean;
@@ -7395,58 +7612,82 @@ export type DeleteUserModelProfile200 = typeof DeleteUserModelProfile200[keyof t
 export const DeleteUserModelProfile200 = {
 } as const;
 
-export type ListProviderAdapters200ItemId = typeof ListProviderAdapters200ItemId[keyof typeof ListProviderAdapters200ItemId];
+export type FindModelMetadataParams = {
+/**
+ * @minLength 1
+ * @maxLength 150
+ */
+modelId: string;
+/**
+ * @maxLength 100
+ */
+providerId?: string;
+};
+
+export type FindModelMetadata200ItemSource = typeof FindModelMetadata200ItemSource[keyof typeof FindModelMetadata200ItemSource];
 
 
-export const ListProviderAdapters200ItemId = {
-  openai: 'openai',
+export const FindModelMetadata200ItemSource = {
+  modelsdev: 'models.dev',
+} as const;
+
+export type FindModelMetadata200ItemCurrency = typeof FindModelMetadata200ItemCurrency[keyof typeof FindModelMetadata200ItemCurrency];
+
+
+export const FindModelMetadata200ItemCurrency = {
+  USD: 'USD',
+} as const;
+
+export type FindModelMetadata200ItemPriceUnit = typeof FindModelMetadata200ItemPriceUnit[keyof typeof FindModelMetadata200ItemPriceUnit];
+
+
+export const FindModelMetadata200ItemPriceUnit = {
+  'per-million-tokens': 'per-million-tokens',
+} as const;
+
+export type FindModelMetadata200Item = {
+  source: FindModelMetadata200ItemSource;
+  providerId: string;
+  modelId: string;
+  name: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  fetchedAt: string;
+  updatedAt?: string;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  contextWindow?: number;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  maxOutput?: number;
+  priceIn?: string;
+  priceOut?: string;
+  priceCacheRead?: string;
+  currency: FindModelMetadata200ItemCurrency;
+  priceUnit: FindModelMetadata200ItemPriceUnit;
+  supportsTools?: boolean;
+  supportsImages?: boolean;
+  reasoningLevels?: string[];
+};
+
+export type ListProviderConnections200ItemId = typeof ListProviderConnections200ItemId[keyof typeof ListProviderConnections200ItemId];
+
+
+export const ListProviderConnections200ItemId = {
+  'openai-chat': 'openai-chat',
   'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
   anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  'minimax-anthropic': 'minimax-anthropic',
-  qianwen: 'qianwen',
-  'qianwen-anthropic': 'qianwen-anthropic',
+  gemini: 'gemini',
 } as const;
 
-export type ListProviderAdapters200ItemProtocol = typeof ListProviderAdapters200ItemProtocol[keyof typeof ListProviderAdapters200ItemProtocol];
-
-
-export const ListProviderAdapters200ItemProtocol = {
-  openai: 'openai',
-  anthropic: 'anthropic',
-} as const;
-
-export type ListProviderAdapters200ItemReasoningFormat = typeof ListProviderAdapters200ItemReasoningFormat[keyof typeof ListProviderAdapters200ItemReasoningFormat];
-
-
-export const ListProviderAdapters200ItemReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
-  anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
-} as const;
-
-export type ListProviderAdapters200ItemThinkingLevelsItem = typeof ListProviderAdapters200ItemThinkingLevelsItem[keyof typeof ListProviderAdapters200ItemThinkingLevelsItem];
-
-
-export const ListProviderAdapters200ItemThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
-
-export type ListProviderAdapters200Item = {
-  id: ListProviderAdapters200ItemId;
+export type ListProviderConnections200Item = {
+  id: ListProviderConnections200ItemId;
   label: string;
   defaultBaseURL: string;
-  protocol: ListProviderAdapters200ItemProtocol;
-  reasoningFormat: ListProviderAdapters200ItemReasoningFormat;
-  thinkingLevels: ListProviderAdapters200ItemThinkingLevelsItem[];
 };
 
 export type GetUsageParams = {
@@ -7571,19 +7812,28 @@ export type GetUsage200 = {
 /**
  * @nullable
  */
-export type ListProviders200ItemAdapterId = typeof ListProviders200ItemAdapterId[keyof typeof ListProviders200ItemAdapterId] | null;
+export type ListProviders200ItemConnectionType = typeof ListProviders200ItemConnectionType[keyof typeof ListProviders200ItemConnectionType] | null;
 
 
-export const ListProviders200ItemAdapterId = {
-  openai: 'openai',
+export const ListProviders200ItemConnectionType = {
+  'openai-chat': 'openai-chat',
   'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
   anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  'minimax-anthropic': 'minimax-anthropic',
-  qianwen: 'qianwen',
-  'qianwen-anthropic': 'qianwen-anthropic',
+  gemini: 'gemini',
 } as const;
+
+export type ListProviders200ItemParametersOptions = {[key: string]: unknown};
+
+export type ListProviders200ItemParametersBody = {[key: string]: unknown};
+
+export type ListProviders200ItemParametersHeaders = {[key: string]: string};
+
+export type ListProviders200ItemParameters = {
+  options?: ListProviders200ItemParametersOptions;
+  body?: ListProviders200ItemParametersBody;
+  headers?: ListProviders200ItemParametersHeaders;
+};
 
 export type ListProviders200ItemProtocol = typeof ListProviders200ItemProtocol[keyof typeof ListProviders200ItemProtocol];
 
@@ -7591,13 +7841,17 @@ export type ListProviders200ItemProtocol = typeof ListProviders200ItemProtocol[k
 export const ListProviders200ItemProtocol = {
   openai: 'openai',
   anthropic: 'anthropic',
+  gemini: 'gemini',
 } as const;
 
 export type ListProviders200Item = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /** @nullable */
-  adapterId: ListProviders200ItemAdapterId;
+  adapterId: string | null;
+  /** @nullable */
+  connectionType: ListProviders200ItemConnectionType;
+  parameters: ListProviders200ItemParameters;
   protocol: ListProviders200ItemProtocol;
   name: string;
   baseUrl: string;
@@ -7612,31 +7866,32 @@ export type ListProviders200Item = {
   updatedAt: string;
 };
 
-export type CreateProviderBodyAdapterId = typeof CreateProviderBodyAdapterId[keyof typeof CreateProviderBodyAdapterId];
+export type CreateProviderBodyConnectionType = typeof CreateProviderBodyConnectionType[keyof typeof CreateProviderBodyConnectionType];
 
 
-export const CreateProviderBodyAdapterId = {
-  openai: 'openai',
+export const CreateProviderBodyConnectionType = {
+  'openai-chat': 'openai-chat',
   'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
   anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  'minimax-anthropic': 'minimax-anthropic',
-  qianwen: 'qianwen',
-  'qianwen-anthropic': 'qianwen-anthropic',
+  gemini: 'gemini',
 } as const;
 
-export type CreateProviderBodyProtocol = typeof CreateProviderBodyProtocol[keyof typeof CreateProviderBodyProtocol];
+export type CreateProviderBodyParametersOptions = {[key: string]: unknown};
 
+export type CreateProviderBodyParametersBody = {[key: string]: unknown};
 
-export const CreateProviderBodyProtocol = {
-  openai: 'openai',
-  anthropic: 'anthropic',
-} as const;
+export type CreateProviderBodyParametersHeaders = {[key: string]: string};
+
+export type CreateProviderBodyParameters = {
+  options?: CreateProviderBodyParametersOptions;
+  body?: CreateProviderBodyParametersBody;
+  headers?: CreateProviderBodyParametersHeaders;
+};
 
 export type CreateProviderBody = {
-  adapterId?: CreateProviderBodyAdapterId;
-  protocol?: CreateProviderBodyProtocol;
+  connectionType: CreateProviderBodyConnectionType;
+  parameters?: CreateProviderBodyParameters;
   /**
      * @minLength 1
      * @maxLength 80
@@ -7659,19 +7914,28 @@ export type CreateProviderBody = {
 /**
  * @nullable
  */
-export type CreateProvider200AdapterId = typeof CreateProvider200AdapterId[keyof typeof CreateProvider200AdapterId] | null;
+export type CreateProvider200ConnectionType = typeof CreateProvider200ConnectionType[keyof typeof CreateProvider200ConnectionType] | null;
 
 
-export const CreateProvider200AdapterId = {
-  openai: 'openai',
+export const CreateProvider200ConnectionType = {
+  'openai-chat': 'openai-chat',
   'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
   anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  'minimax-anthropic': 'minimax-anthropic',
-  qianwen: 'qianwen',
-  'qianwen-anthropic': 'qianwen-anthropic',
+  gemini: 'gemini',
 } as const;
+
+export type CreateProvider200ParametersOptions = {[key: string]: unknown};
+
+export type CreateProvider200ParametersBody = {[key: string]: unknown};
+
+export type CreateProvider200ParametersHeaders = {[key: string]: string};
+
+export type CreateProvider200Parameters = {
+  options?: CreateProvider200ParametersOptions;
+  body?: CreateProvider200ParametersBody;
+  headers?: CreateProvider200ParametersHeaders;
+};
 
 export type CreateProvider200Protocol = typeof CreateProvider200Protocol[keyof typeof CreateProvider200Protocol];
 
@@ -7679,13 +7943,17 @@ export type CreateProvider200Protocol = typeof CreateProvider200Protocol[keyof t
 export const CreateProvider200Protocol = {
   openai: 'openai',
   anthropic: 'anthropic',
+  gemini: 'gemini',
 } as const;
 
 export type CreateProvider200 = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /** @nullable */
-  adapterId: CreateProvider200AdapterId;
+  adapterId: string | null;
+  /** @nullable */
+  connectionType: CreateProvider200ConnectionType;
+  parameters: CreateProvider200Parameters;
   protocol: CreateProvider200Protocol;
   name: string;
   baseUrl: string;
@@ -7700,31 +7968,32 @@ export type CreateProvider200 = {
   updatedAt: string;
 };
 
-export type UpdateProviderBodyAdapterId = typeof UpdateProviderBodyAdapterId[keyof typeof UpdateProviderBodyAdapterId];
+export type UpdateProviderBodyConnectionType = typeof UpdateProviderBodyConnectionType[keyof typeof UpdateProviderBodyConnectionType];
 
 
-export const UpdateProviderBodyAdapterId = {
-  openai: 'openai',
+export const UpdateProviderBodyConnectionType = {
+  'openai-chat': 'openai-chat',
   'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
   anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  'minimax-anthropic': 'minimax-anthropic',
-  qianwen: 'qianwen',
-  'qianwen-anthropic': 'qianwen-anthropic',
+  gemini: 'gemini',
 } as const;
 
-export type UpdateProviderBodyProtocol = typeof UpdateProviderBodyProtocol[keyof typeof UpdateProviderBodyProtocol];
+export type UpdateProviderBodyParametersOptions = {[key: string]: unknown};
 
+export type UpdateProviderBodyParametersBody = {[key: string]: unknown};
 
-export const UpdateProviderBodyProtocol = {
-  openai: 'openai',
-  anthropic: 'anthropic',
-} as const;
+export type UpdateProviderBodyParametersHeaders = {[key: string]: string};
+
+export type UpdateProviderBodyParameters = {
+  options?: UpdateProviderBodyParametersOptions;
+  body?: UpdateProviderBodyParametersBody;
+  headers?: UpdateProviderBodyParametersHeaders;
+};
 
 export type UpdateProviderBody = {
-  adapterId?: UpdateProviderBodyAdapterId;
-  protocol?: UpdateProviderBodyProtocol;
+  connectionType?: UpdateProviderBodyConnectionType;
+  parameters?: UpdateProviderBodyParameters;
   /**
      * @minLength 1
      * @maxLength 80
@@ -7744,19 +8013,28 @@ export type UpdateProviderBody = {
 /**
  * @nullable
  */
-export type UpdateProvider200AdapterId = typeof UpdateProvider200AdapterId[keyof typeof UpdateProvider200AdapterId] | null;
+export type UpdateProvider200ConnectionType = typeof UpdateProvider200ConnectionType[keyof typeof UpdateProvider200ConnectionType] | null;
 
 
-export const UpdateProvider200AdapterId = {
-  openai: 'openai',
+export const UpdateProvider200ConnectionType = {
+  'openai-chat': 'openai-chat',
   'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
   anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  'minimax-anthropic': 'minimax-anthropic',
-  qianwen: 'qianwen',
-  'qianwen-anthropic': 'qianwen-anthropic',
+  gemini: 'gemini',
 } as const;
+
+export type UpdateProvider200ParametersOptions = {[key: string]: unknown};
+
+export type UpdateProvider200ParametersBody = {[key: string]: unknown};
+
+export type UpdateProvider200ParametersHeaders = {[key: string]: string};
+
+export type UpdateProvider200Parameters = {
+  options?: UpdateProvider200ParametersOptions;
+  body?: UpdateProvider200ParametersBody;
+  headers?: UpdateProvider200ParametersHeaders;
+};
 
 export type UpdateProvider200Protocol = typeof UpdateProvider200Protocol[keyof typeof UpdateProvider200Protocol];
 
@@ -7764,13 +8042,17 @@ export type UpdateProvider200Protocol = typeof UpdateProvider200Protocol[keyof t
 export const UpdateProvider200Protocol = {
   openai: 'openai',
   anthropic: 'anthropic',
+  gemini: 'gemini',
 } as const;
 
 export type UpdateProvider200 = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /** @nullable */
-  adapterId: UpdateProvider200AdapterId;
+  adapterId: string | null;
+  /** @nullable */
+  connectionType: UpdateProvider200ConnectionType;
+  parameters: UpdateProvider200Parameters;
   protocol: UpdateProvider200Protocol;
   name: string;
   baseUrl: string;
@@ -7804,28 +8086,44 @@ export type ListProviderUpstreamModels200Item = {
   ownedBy: string | null;
 };
 
-export type ListModels200ItemThinkingLevelsItem = typeof ListModels200ItemThinkingLevelsItem[keyof typeof ListModels200ItemThinkingLevelsItem];
+export type ListModels200ItemParametersOptions = {[key: string]: unknown};
 
+export type ListModels200ItemParametersBody = {[key: string]: unknown};
 
-export const ListModels200ItemThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
+export type ListModels200ItemParametersHeaders = {[key: string]: string};
 
-export type ListModels200ItemReasoningFormat = typeof ListModels200ItemReasoningFormat[keyof typeof ListModels200ItemReasoningFormat];
+export type ListModels200ItemParameters = {
+  options?: ListModels200ItemParametersOptions;
+  body?: ListModels200ItemParametersBody;
+  headers?: ListModels200ItemParametersHeaders;
+};
 
+export type ListModels200ItemVariantsItemParametersOptions = {[key: string]: unknown};
 
-export const ListModels200ItemReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
-  anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
-} as const;
+export type ListModels200ItemVariantsItemParametersBody = {[key: string]: unknown};
+
+export type ListModels200ItemVariantsItemParametersHeaders = {[key: string]: string};
+
+export type ListModels200ItemVariantsItemParameters = {
+  options?: ListModels200ItemVariantsItemParametersOptions;
+  body?: ListModels200ItemVariantsItemParametersBody;
+  headers?: ListModels200ItemVariantsItemParametersHeaders;
+};
+
+export type ListModels200ItemVariantsItem = {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  label?: string;
+  parameters: ListModels200ItemVariantsItemParameters;
+};
 
 export type ListModels200ItemInputModalitiesItem = typeof ListModels200ItemInputModalitiesItem[keyof typeof ListModels200ItemInputModalitiesItem];
 
@@ -7853,9 +8151,25 @@ export type ListModels200Item = {
      * @maximum 9007199254740991
      */
   maxOutput: number;
-  thinkingLevels: ListModels200ItemThinkingLevelsItem[];
+  /**
+     * @items.minLength 1
+     * @items.maxLength 64
+     * @items.pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  thinkingLevels: string[];
   parallelToolCalls: boolean;
-  reasoningFormat: ListModels200ItemReasoningFormat;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  reasoningFormat: string;
+  parameters: ListModels200ItemParameters;
+  /**
+     * @maxItems 32
+     * @nullable
+     */
+  variants: ListModels200ItemVariantsItem[] | null;
+  supportsTools: boolean;
   inputModalities: ListModels200ItemInputModalitiesItem[];
   enabled: boolean;
   priceIn: string;
@@ -7867,28 +8181,44 @@ export type ListModels200Item = {
   updatedAt: string;
 };
 
-export type CreateModelBodyThinkingLevelsItem = typeof CreateModelBodyThinkingLevelsItem[keyof typeof CreateModelBodyThinkingLevelsItem];
+export type CreateModelBodyVariantsItemParametersOptions = {[key: string]: unknown};
 
+export type CreateModelBodyVariantsItemParametersBody = {[key: string]: unknown};
 
-export const CreateModelBodyThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
+export type CreateModelBodyVariantsItemParametersHeaders = {[key: string]: string};
 
-export type CreateModelBodyReasoningFormat = typeof CreateModelBodyReasoningFormat[keyof typeof CreateModelBodyReasoningFormat];
+export type CreateModelBodyVariantsItemParameters = {
+  options?: CreateModelBodyVariantsItemParametersOptions;
+  body?: CreateModelBodyVariantsItemParametersBody;
+  headers?: CreateModelBodyVariantsItemParametersHeaders;
+};
 
+export type CreateModelBodyVariantsItem = {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  label?: string;
+  parameters?: CreateModelBodyVariantsItemParameters;
+};
 
-export const CreateModelBodyReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
-  anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
-} as const;
+export type CreateModelBodyParametersOptions = {[key: string]: unknown};
+
+export type CreateModelBodyParametersBody = {[key: string]: unknown};
+
+export type CreateModelBodyParametersHeaders = {[key: string]: string};
+
+export type CreateModelBodyParameters = {
+  options?: CreateModelBodyParametersOptions;
+  body?: CreateModelBodyParametersBody;
+  headers?: CreateModelBodyParametersHeaders;
+};
 
 export type CreateModelBodyInputModalitiesItem = typeof CreateModelBodyInputModalitiesItem[keyof typeof CreateModelBodyInputModalitiesItem];
 
@@ -7921,10 +8251,11 @@ export type CreateModelBody = {
      * @exclusiveMinimum 0
      */
   maxOutput: number;
-  /** @maxItems 5 */
-  thinkingLevels?: CreateModelBodyThinkingLevelsItem[];
+  /** @maxItems 32 */
+  variants?: CreateModelBodyVariantsItem[];
+  parameters?: CreateModelBodyParameters;
+  supportsTools?: boolean;
   parallelToolCalls?: boolean;
-  reasoningFormat?: CreateModelBodyReasoningFormat;
   /**
      * @minItems 1
      * @maxItems 2
@@ -7939,28 +8270,44 @@ export type CreateModelBody = {
   priceCacheRead?: string;
 };
 
-export type CreateModel200ThinkingLevelsItem = typeof CreateModel200ThinkingLevelsItem[keyof typeof CreateModel200ThinkingLevelsItem];
+export type CreateModel200ParametersOptions = {[key: string]: unknown};
 
+export type CreateModel200ParametersBody = {[key: string]: unknown};
 
-export const CreateModel200ThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
+export type CreateModel200ParametersHeaders = {[key: string]: string};
 
-export type CreateModel200ReasoningFormat = typeof CreateModel200ReasoningFormat[keyof typeof CreateModel200ReasoningFormat];
+export type CreateModel200Parameters = {
+  options?: CreateModel200ParametersOptions;
+  body?: CreateModel200ParametersBody;
+  headers?: CreateModel200ParametersHeaders;
+};
 
+export type CreateModel200VariantsItemParametersOptions = {[key: string]: unknown};
 
-export const CreateModel200ReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
-  anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
-} as const;
+export type CreateModel200VariantsItemParametersBody = {[key: string]: unknown};
+
+export type CreateModel200VariantsItemParametersHeaders = {[key: string]: string};
+
+export type CreateModel200VariantsItemParameters = {
+  options?: CreateModel200VariantsItemParametersOptions;
+  body?: CreateModel200VariantsItemParametersBody;
+  headers?: CreateModel200VariantsItemParametersHeaders;
+};
+
+export type CreateModel200VariantsItem = {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  label?: string;
+  parameters: CreateModel200VariantsItemParameters;
+};
 
 export type CreateModel200InputModalitiesItem = typeof CreateModel200InputModalitiesItem[keyof typeof CreateModel200InputModalitiesItem];
 
@@ -7988,9 +8335,25 @@ export type CreateModel200 = {
      * @maximum 9007199254740991
      */
   maxOutput: number;
-  thinkingLevels: CreateModel200ThinkingLevelsItem[];
+  /**
+     * @items.minLength 1
+     * @items.maxLength 64
+     * @items.pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  thinkingLevels: string[];
   parallelToolCalls: boolean;
-  reasoningFormat: CreateModel200ReasoningFormat;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  reasoningFormat: string;
+  parameters: CreateModel200Parameters;
+  /**
+     * @maxItems 32
+     * @nullable
+     */
+  variants: CreateModel200VariantsItem[] | null;
+  supportsTools: boolean;
   inputModalities: CreateModel200InputModalitiesItem[];
   enabled: boolean;
   priceIn: string;
@@ -8002,28 +8365,44 @@ export type CreateModel200 = {
   updatedAt: string;
 };
 
-export type UpdateModelBodyThinkingLevelsItem = typeof UpdateModelBodyThinkingLevelsItem[keyof typeof UpdateModelBodyThinkingLevelsItem];
+export type UpdateModelBodyVariantsItemParametersOptions = {[key: string]: unknown};
 
+export type UpdateModelBodyVariantsItemParametersBody = {[key: string]: unknown};
 
-export const UpdateModelBodyThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
+export type UpdateModelBodyVariantsItemParametersHeaders = {[key: string]: string};
 
-export type UpdateModelBodyReasoningFormat = typeof UpdateModelBodyReasoningFormat[keyof typeof UpdateModelBodyReasoningFormat];
+export type UpdateModelBodyVariantsItemParameters = {
+  options?: UpdateModelBodyVariantsItemParametersOptions;
+  body?: UpdateModelBodyVariantsItemParametersBody;
+  headers?: UpdateModelBodyVariantsItemParametersHeaders;
+};
 
+export type UpdateModelBodyVariantsItem = {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  label?: string;
+  parameters?: UpdateModelBodyVariantsItemParameters;
+};
 
-export const UpdateModelBodyReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
-  anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
-} as const;
+export type UpdateModelBodyParametersOptions = {[key: string]: unknown};
+
+export type UpdateModelBodyParametersBody = {[key: string]: unknown};
+
+export type UpdateModelBodyParametersHeaders = {[key: string]: string};
+
+export type UpdateModelBodyParameters = {
+  options?: UpdateModelBodyParametersOptions;
+  body?: UpdateModelBodyParametersBody;
+  headers?: UpdateModelBodyParametersHeaders;
+};
 
 export type UpdateModelBodyInputModalitiesItem = typeof UpdateModelBodyInputModalitiesItem[keyof typeof UpdateModelBodyInputModalitiesItem];
 
@@ -8056,10 +8435,11 @@ export type UpdateModelBody = {
      * @exclusiveMinimum 0
      */
   maxOutput?: number;
-  /** @maxItems 5 */
-  thinkingLevels?: UpdateModelBodyThinkingLevelsItem[];
+  /** @maxItems 32 */
+  variants?: UpdateModelBodyVariantsItem[];
+  parameters?: UpdateModelBodyParameters;
+  supportsTools?: boolean;
   parallelToolCalls?: boolean;
-  reasoningFormat?: UpdateModelBodyReasoningFormat;
   /**
      * @minItems 1
      * @maxItems 2
@@ -8074,28 +8454,44 @@ export type UpdateModelBody = {
   priceCacheRead?: string;
 };
 
-export type UpdateModel200ThinkingLevelsItem = typeof UpdateModel200ThinkingLevelsItem[keyof typeof UpdateModel200ThinkingLevelsItem];
+export type UpdateModel200ParametersOptions = {[key: string]: unknown};
 
+export type UpdateModel200ParametersBody = {[key: string]: unknown};
 
-export const UpdateModel200ThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
+export type UpdateModel200ParametersHeaders = {[key: string]: string};
 
-export type UpdateModel200ReasoningFormat = typeof UpdateModel200ReasoningFormat[keyof typeof UpdateModel200ReasoningFormat];
+export type UpdateModel200Parameters = {
+  options?: UpdateModel200ParametersOptions;
+  body?: UpdateModel200ParametersBody;
+  headers?: UpdateModel200ParametersHeaders;
+};
 
+export type UpdateModel200VariantsItemParametersOptions = {[key: string]: unknown};
 
-export const UpdateModel200ReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
-  anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
-} as const;
+export type UpdateModel200VariantsItemParametersBody = {[key: string]: unknown};
+
+export type UpdateModel200VariantsItemParametersHeaders = {[key: string]: string};
+
+export type UpdateModel200VariantsItemParameters = {
+  options?: UpdateModel200VariantsItemParametersOptions;
+  body?: UpdateModel200VariantsItemParametersBody;
+  headers?: UpdateModel200VariantsItemParametersHeaders;
+};
+
+export type UpdateModel200VariantsItem = {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  label?: string;
+  parameters: UpdateModel200VariantsItemParameters;
+};
 
 export type UpdateModel200InputModalitiesItem = typeof UpdateModel200InputModalitiesItem[keyof typeof UpdateModel200InputModalitiesItem];
 
@@ -8123,9 +8519,25 @@ export type UpdateModel200 = {
      * @maximum 9007199254740991
      */
   maxOutput: number;
-  thinkingLevels: UpdateModel200ThinkingLevelsItem[];
+  /**
+     * @items.minLength 1
+     * @items.maxLength 64
+     * @items.pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  thinkingLevels: string[];
   parallelToolCalls: boolean;
-  reasoningFormat: UpdateModel200ReasoningFormat;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  reasoningFormat: string;
+  parameters: UpdateModel200Parameters;
+  /**
+     * @maxItems 32
+     * @nullable
+     */
+  variants: UpdateModel200VariantsItem[] | null;
+  supportsTools: boolean;
   inputModalities: UpdateModel200InputModalitiesItem[];
   enabled: boolean;
   priceIn: string;

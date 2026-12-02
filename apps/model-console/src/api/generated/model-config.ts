@@ -232,19 +232,28 @@ export type StartConversationRun202 = {
 /**
  * @nullable
  */
-export type ListProviders200ItemAdapterId = typeof ListProviders200ItemAdapterId[keyof typeof ListProviders200ItemAdapterId] | null;
+export type ListProviders200ItemConnectionType = typeof ListProviders200ItemConnectionType[keyof typeof ListProviders200ItemConnectionType] | null;
 
 
-export const ListProviders200ItemAdapterId = {
-  openai: 'openai',
+export const ListProviders200ItemConnectionType = {
+  'openai-chat': 'openai-chat',
   'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
   anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  'minimax-anthropic': 'minimax-anthropic',
-  qianwen: 'qianwen',
-  'qianwen-anthropic': 'qianwen-anthropic',
+  gemini: 'gemini',
 } as const;
+
+export type ListProviders200ItemParametersOptions = {[key: string]: unknown};
+
+export type ListProviders200ItemParametersBody = {[key: string]: unknown};
+
+export type ListProviders200ItemParametersHeaders = {[key: string]: string};
+
+export type ListProviders200ItemParameters = {
+  options?: ListProviders200ItemParametersOptions;
+  body?: ListProviders200ItemParametersBody;
+  headers?: ListProviders200ItemParametersHeaders;
+};
 
 export type ListProviders200ItemProtocol = typeof ListProviders200ItemProtocol[keyof typeof ListProviders200ItemProtocol];
 
@@ -252,13 +261,17 @@ export type ListProviders200ItemProtocol = typeof ListProviders200ItemProtocol[k
 export const ListProviders200ItemProtocol = {
   openai: 'openai',
   anthropic: 'anthropic',
+  gemini: 'gemini',
 } as const;
 
 export type ListProviders200Item = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /** @nullable */
-  adapterId: ListProviders200ItemAdapterId;
+  adapterId: string | null;
+  /** @nullable */
+  connectionType: ListProviders200ItemConnectionType;
+  parameters: ListProviders200ItemParameters;
   protocol: ListProviders200ItemProtocol;
   name: string;
   baseUrl: string;
@@ -417,31 +430,32 @@ export type ListProvidersDefault = {
   details?: ListProvidersDefaultDetails;
 };
 
-export type CreateProviderBodyAdapterId = typeof CreateProviderBodyAdapterId[keyof typeof CreateProviderBodyAdapterId];
+export type CreateProviderBodyConnectionType = typeof CreateProviderBodyConnectionType[keyof typeof CreateProviderBodyConnectionType];
 
 
-export const CreateProviderBodyAdapterId = {
-  openai: 'openai',
+export const CreateProviderBodyConnectionType = {
+  'openai-chat': 'openai-chat',
   'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
   anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  'minimax-anthropic': 'minimax-anthropic',
-  qianwen: 'qianwen',
-  'qianwen-anthropic': 'qianwen-anthropic',
+  gemini: 'gemini',
 } as const;
 
-export type CreateProviderBodyProtocol = typeof CreateProviderBodyProtocol[keyof typeof CreateProviderBodyProtocol];
+export type CreateProviderBodyParametersOptions = {[key: string]: unknown};
 
+export type CreateProviderBodyParametersBody = {[key: string]: unknown};
 
-export const CreateProviderBodyProtocol = {
-  openai: 'openai',
-  anthropic: 'anthropic',
-} as const;
+export type CreateProviderBodyParametersHeaders = {[key: string]: string};
+
+export type CreateProviderBodyParameters = {
+  options?: CreateProviderBodyParametersOptions;
+  body?: CreateProviderBodyParametersBody;
+  headers?: CreateProviderBodyParametersHeaders;
+};
 
 export type CreateProviderBody = {
-  adapterId?: CreateProviderBodyAdapterId;
-  protocol?: CreateProviderBodyProtocol;
+  connectionType: CreateProviderBodyConnectionType;
+  parameters?: CreateProviderBodyParameters;
   /**
      * @minLength 1
      * @maxLength 80
@@ -464,19 +478,28 @@ export type CreateProviderBody = {
 /**
  * @nullable
  */
-export type CreateProvider200AdapterId = typeof CreateProvider200AdapterId[keyof typeof CreateProvider200AdapterId] | null;
+export type CreateProvider200ConnectionType = typeof CreateProvider200ConnectionType[keyof typeof CreateProvider200ConnectionType] | null;
 
 
-export const CreateProvider200AdapterId = {
-  openai: 'openai',
+export const CreateProvider200ConnectionType = {
+  'openai-chat': 'openai-chat',
   'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
   anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  'minimax-anthropic': 'minimax-anthropic',
-  qianwen: 'qianwen',
-  'qianwen-anthropic': 'qianwen-anthropic',
+  gemini: 'gemini',
 } as const;
+
+export type CreateProvider200ParametersOptions = {[key: string]: unknown};
+
+export type CreateProvider200ParametersBody = {[key: string]: unknown};
+
+export type CreateProvider200ParametersHeaders = {[key: string]: string};
+
+export type CreateProvider200Parameters = {
+  options?: CreateProvider200ParametersOptions;
+  body?: CreateProvider200ParametersBody;
+  headers?: CreateProvider200ParametersHeaders;
+};
 
 export type CreateProvider200Protocol = typeof CreateProvider200Protocol[keyof typeof CreateProvider200Protocol];
 
@@ -484,13 +507,17 @@ export type CreateProvider200Protocol = typeof CreateProvider200Protocol[keyof t
 export const CreateProvider200Protocol = {
   openai: 'openai',
   anthropic: 'anthropic',
+  gemini: 'gemini',
 } as const;
 
 export type CreateProvider200 = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /** @nullable */
-  adapterId: CreateProvider200AdapterId;
+  adapterId: string | null;
+  /** @nullable */
+  connectionType: CreateProvider200ConnectionType;
+  parameters: CreateProvider200Parameters;
   protocol: CreateProvider200Protocol;
   name: string;
   baseUrl: string;
@@ -649,31 +676,32 @@ export type CreateProviderDefault = {
   details?: CreateProviderDefaultDetails;
 };
 
-export type UpdateProviderBodyAdapterId = typeof UpdateProviderBodyAdapterId[keyof typeof UpdateProviderBodyAdapterId];
+export type UpdateProviderBodyConnectionType = typeof UpdateProviderBodyConnectionType[keyof typeof UpdateProviderBodyConnectionType];
 
 
-export const UpdateProviderBodyAdapterId = {
-  openai: 'openai',
+export const UpdateProviderBodyConnectionType = {
+  'openai-chat': 'openai-chat',
   'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
   anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  'minimax-anthropic': 'minimax-anthropic',
-  qianwen: 'qianwen',
-  'qianwen-anthropic': 'qianwen-anthropic',
+  gemini: 'gemini',
 } as const;
 
-export type UpdateProviderBodyProtocol = typeof UpdateProviderBodyProtocol[keyof typeof UpdateProviderBodyProtocol];
+export type UpdateProviderBodyParametersOptions = {[key: string]: unknown};
 
+export type UpdateProviderBodyParametersBody = {[key: string]: unknown};
 
-export const UpdateProviderBodyProtocol = {
-  openai: 'openai',
-  anthropic: 'anthropic',
-} as const;
+export type UpdateProviderBodyParametersHeaders = {[key: string]: string};
+
+export type UpdateProviderBodyParameters = {
+  options?: UpdateProviderBodyParametersOptions;
+  body?: UpdateProviderBodyParametersBody;
+  headers?: UpdateProviderBodyParametersHeaders;
+};
 
 export type UpdateProviderBody = {
-  adapterId?: UpdateProviderBodyAdapterId;
-  protocol?: UpdateProviderBodyProtocol;
+  connectionType?: UpdateProviderBodyConnectionType;
+  parameters?: UpdateProviderBodyParameters;
   /**
      * @minLength 1
      * @maxLength 80
@@ -693,19 +721,28 @@ export type UpdateProviderBody = {
 /**
  * @nullable
  */
-export type UpdateProvider200AdapterId = typeof UpdateProvider200AdapterId[keyof typeof UpdateProvider200AdapterId] | null;
+export type UpdateProvider200ConnectionType = typeof UpdateProvider200ConnectionType[keyof typeof UpdateProvider200ConnectionType] | null;
 
 
-export const UpdateProvider200AdapterId = {
-  openai: 'openai',
+export const UpdateProvider200ConnectionType = {
+  'openai-chat': 'openai-chat',
   'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
   anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  'minimax-anthropic': 'minimax-anthropic',
-  qianwen: 'qianwen',
-  'qianwen-anthropic': 'qianwen-anthropic',
+  gemini: 'gemini',
 } as const;
+
+export type UpdateProvider200ParametersOptions = {[key: string]: unknown};
+
+export type UpdateProvider200ParametersBody = {[key: string]: unknown};
+
+export type UpdateProvider200ParametersHeaders = {[key: string]: string};
+
+export type UpdateProvider200Parameters = {
+  options?: UpdateProvider200ParametersOptions;
+  body?: UpdateProvider200ParametersBody;
+  headers?: UpdateProvider200ParametersHeaders;
+};
 
 export type UpdateProvider200Protocol = typeof UpdateProvider200Protocol[keyof typeof UpdateProvider200Protocol];
 
@@ -713,13 +750,17 @@ export type UpdateProvider200Protocol = typeof UpdateProvider200Protocol[keyof t
 export const UpdateProvider200Protocol = {
   openai: 'openai',
   anthropic: 'anthropic',
+  gemini: 'gemini',
 } as const;
 
 export type UpdateProvider200 = {
   /** @pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
   id: string;
   /** @nullable */
-  adapterId: UpdateProvider200AdapterId;
+  adapterId: string | null;
+  /** @nullable */
+  connectionType: UpdateProvider200ConnectionType;
+  parameters: UpdateProvider200Parameters;
   protocol: UpdateProvider200Protocol;
   name: string;
   baseUrl: string;
@@ -1031,28 +1072,44 @@ export type DeleteProviderDefault = {
   details?: DeleteProviderDefaultDetails;
 };
 
-export type ListModels200ItemThinkingLevelsItem = typeof ListModels200ItemThinkingLevelsItem[keyof typeof ListModels200ItemThinkingLevelsItem];
+export type ListModels200ItemParametersOptions = {[key: string]: unknown};
 
+export type ListModels200ItemParametersBody = {[key: string]: unknown};
 
-export const ListModels200ItemThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
+export type ListModels200ItemParametersHeaders = {[key: string]: string};
 
-export type ListModels200ItemReasoningFormat = typeof ListModels200ItemReasoningFormat[keyof typeof ListModels200ItemReasoningFormat];
+export type ListModels200ItemParameters = {
+  options?: ListModels200ItemParametersOptions;
+  body?: ListModels200ItemParametersBody;
+  headers?: ListModels200ItemParametersHeaders;
+};
 
+export type ListModels200ItemVariantsItemParametersOptions = {[key: string]: unknown};
 
-export const ListModels200ItemReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
-  anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
-} as const;
+export type ListModels200ItemVariantsItemParametersBody = {[key: string]: unknown};
+
+export type ListModels200ItemVariantsItemParametersHeaders = {[key: string]: string};
+
+export type ListModels200ItemVariantsItemParameters = {
+  options?: ListModels200ItemVariantsItemParametersOptions;
+  body?: ListModels200ItemVariantsItemParametersBody;
+  headers?: ListModels200ItemVariantsItemParametersHeaders;
+};
+
+export type ListModels200ItemVariantsItem = {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  label?: string;
+  parameters: ListModels200ItemVariantsItemParameters;
+};
 
 export type ListModels200ItemInputModalitiesItem = typeof ListModels200ItemInputModalitiesItem[keyof typeof ListModels200ItemInputModalitiesItem];
 
@@ -1080,9 +1137,25 @@ export type ListModels200Item = {
      * @maximum 9007199254740991
      */
   maxOutput: number;
-  thinkingLevels: ListModels200ItemThinkingLevelsItem[];
+  /**
+     * @items.minLength 1
+     * @items.maxLength 64
+     * @items.pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  thinkingLevels: string[];
   parallelToolCalls: boolean;
-  reasoningFormat: ListModels200ItemReasoningFormat;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  reasoningFormat: string;
+  parameters: ListModels200ItemParameters;
+  /**
+     * @maxItems 32
+     * @nullable
+     */
+  variants: ListModels200ItemVariantsItem[] | null;
+  supportsTools: boolean;
   inputModalities: ListModels200ItemInputModalitiesItem[];
   enabled: boolean;
   priceIn: string;
@@ -1238,28 +1311,44 @@ export type ListModelsDefault = {
   details?: ListModelsDefaultDetails;
 };
 
-export type CreateModelBodyThinkingLevelsItem = typeof CreateModelBodyThinkingLevelsItem[keyof typeof CreateModelBodyThinkingLevelsItem];
+export type CreateModelBodyVariantsItemParametersOptions = {[key: string]: unknown};
 
+export type CreateModelBodyVariantsItemParametersBody = {[key: string]: unknown};
 
-export const CreateModelBodyThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
+export type CreateModelBodyVariantsItemParametersHeaders = {[key: string]: string};
 
-export type CreateModelBodyReasoningFormat = typeof CreateModelBodyReasoningFormat[keyof typeof CreateModelBodyReasoningFormat];
+export type CreateModelBodyVariantsItemParameters = {
+  options?: CreateModelBodyVariantsItemParametersOptions;
+  body?: CreateModelBodyVariantsItemParametersBody;
+  headers?: CreateModelBodyVariantsItemParametersHeaders;
+};
 
+export type CreateModelBodyVariantsItem = {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  label?: string;
+  parameters?: CreateModelBodyVariantsItemParameters;
+};
 
-export const CreateModelBodyReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
-  anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
-} as const;
+export type CreateModelBodyParametersOptions = {[key: string]: unknown};
+
+export type CreateModelBodyParametersBody = {[key: string]: unknown};
+
+export type CreateModelBodyParametersHeaders = {[key: string]: string};
+
+export type CreateModelBodyParameters = {
+  options?: CreateModelBodyParametersOptions;
+  body?: CreateModelBodyParametersBody;
+  headers?: CreateModelBodyParametersHeaders;
+};
 
 export type CreateModelBodyInputModalitiesItem = typeof CreateModelBodyInputModalitiesItem[keyof typeof CreateModelBodyInputModalitiesItem];
 
@@ -1292,10 +1381,11 @@ export type CreateModelBody = {
      * @exclusiveMinimum 0
      */
   maxOutput: number;
-  /** @maxItems 5 */
-  thinkingLevels?: CreateModelBodyThinkingLevelsItem[];
+  /** @maxItems 32 */
+  variants?: CreateModelBodyVariantsItem[];
+  parameters?: CreateModelBodyParameters;
+  supportsTools?: boolean;
   parallelToolCalls?: boolean;
-  reasoningFormat?: CreateModelBodyReasoningFormat;
   /**
      * @minItems 1
      * @maxItems 2
@@ -1310,28 +1400,44 @@ export type CreateModelBody = {
   priceCacheRead?: string;
 };
 
-export type CreateModel200ThinkingLevelsItem = typeof CreateModel200ThinkingLevelsItem[keyof typeof CreateModel200ThinkingLevelsItem];
+export type CreateModel200ParametersOptions = {[key: string]: unknown};
 
+export type CreateModel200ParametersBody = {[key: string]: unknown};
 
-export const CreateModel200ThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
+export type CreateModel200ParametersHeaders = {[key: string]: string};
 
-export type CreateModel200ReasoningFormat = typeof CreateModel200ReasoningFormat[keyof typeof CreateModel200ReasoningFormat];
+export type CreateModel200Parameters = {
+  options?: CreateModel200ParametersOptions;
+  body?: CreateModel200ParametersBody;
+  headers?: CreateModel200ParametersHeaders;
+};
 
+export type CreateModel200VariantsItemParametersOptions = {[key: string]: unknown};
 
-export const CreateModel200ReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
-  anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
-} as const;
+export type CreateModel200VariantsItemParametersBody = {[key: string]: unknown};
+
+export type CreateModel200VariantsItemParametersHeaders = {[key: string]: string};
+
+export type CreateModel200VariantsItemParameters = {
+  options?: CreateModel200VariantsItemParametersOptions;
+  body?: CreateModel200VariantsItemParametersBody;
+  headers?: CreateModel200VariantsItemParametersHeaders;
+};
+
+export type CreateModel200VariantsItem = {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  label?: string;
+  parameters: CreateModel200VariantsItemParameters;
+};
 
 export type CreateModel200InputModalitiesItem = typeof CreateModel200InputModalitiesItem[keyof typeof CreateModel200InputModalitiesItem];
 
@@ -1359,9 +1465,25 @@ export type CreateModel200 = {
      * @maximum 9007199254740991
      */
   maxOutput: number;
-  thinkingLevels: CreateModel200ThinkingLevelsItem[];
+  /**
+     * @items.minLength 1
+     * @items.maxLength 64
+     * @items.pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  thinkingLevels: string[];
   parallelToolCalls: boolean;
-  reasoningFormat: CreateModel200ReasoningFormat;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  reasoningFormat: string;
+  parameters: CreateModel200Parameters;
+  /**
+     * @maxItems 32
+     * @nullable
+     */
+  variants: CreateModel200VariantsItem[] | null;
+  supportsTools: boolean;
   inputModalities: CreateModel200InputModalitiesItem[];
   enabled: boolean;
   priceIn: string;
@@ -1517,28 +1639,44 @@ export type CreateModelDefault = {
   details?: CreateModelDefaultDetails;
 };
 
-export type UpdateModelBodyThinkingLevelsItem = typeof UpdateModelBodyThinkingLevelsItem[keyof typeof UpdateModelBodyThinkingLevelsItem];
+export type UpdateModelBodyVariantsItemParametersOptions = {[key: string]: unknown};
 
+export type UpdateModelBodyVariantsItemParametersBody = {[key: string]: unknown};
 
-export const UpdateModelBodyThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
+export type UpdateModelBodyVariantsItemParametersHeaders = {[key: string]: string};
 
-export type UpdateModelBodyReasoningFormat = typeof UpdateModelBodyReasoningFormat[keyof typeof UpdateModelBodyReasoningFormat];
+export type UpdateModelBodyVariantsItemParameters = {
+  options?: UpdateModelBodyVariantsItemParametersOptions;
+  body?: UpdateModelBodyVariantsItemParametersBody;
+  headers?: UpdateModelBodyVariantsItemParametersHeaders;
+};
 
+export type UpdateModelBodyVariantsItem = {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  label?: string;
+  parameters?: UpdateModelBodyVariantsItemParameters;
+};
 
-export const UpdateModelBodyReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
-  anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
-} as const;
+export type UpdateModelBodyParametersOptions = {[key: string]: unknown};
+
+export type UpdateModelBodyParametersBody = {[key: string]: unknown};
+
+export type UpdateModelBodyParametersHeaders = {[key: string]: string};
+
+export type UpdateModelBodyParameters = {
+  options?: UpdateModelBodyParametersOptions;
+  body?: UpdateModelBodyParametersBody;
+  headers?: UpdateModelBodyParametersHeaders;
+};
 
 export type UpdateModelBodyInputModalitiesItem = typeof UpdateModelBodyInputModalitiesItem[keyof typeof UpdateModelBodyInputModalitiesItem];
 
@@ -1571,10 +1709,11 @@ export type UpdateModelBody = {
      * @exclusiveMinimum 0
      */
   maxOutput?: number;
-  /** @maxItems 5 */
-  thinkingLevels?: UpdateModelBodyThinkingLevelsItem[];
+  /** @maxItems 32 */
+  variants?: UpdateModelBodyVariantsItem[];
+  parameters?: UpdateModelBodyParameters;
+  supportsTools?: boolean;
   parallelToolCalls?: boolean;
-  reasoningFormat?: UpdateModelBodyReasoningFormat;
   /**
      * @minItems 1
      * @maxItems 2
@@ -1589,28 +1728,44 @@ export type UpdateModelBody = {
   priceCacheRead?: string;
 };
 
-export type UpdateModel200ThinkingLevelsItem = typeof UpdateModel200ThinkingLevelsItem[keyof typeof UpdateModel200ThinkingLevelsItem];
+export type UpdateModel200ParametersOptions = {[key: string]: unknown};
 
+export type UpdateModel200ParametersBody = {[key: string]: unknown};
 
-export const UpdateModel200ThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
+export type UpdateModel200ParametersHeaders = {[key: string]: string};
 
-export type UpdateModel200ReasoningFormat = typeof UpdateModel200ReasoningFormat[keyof typeof UpdateModel200ReasoningFormat];
+export type UpdateModel200Parameters = {
+  options?: UpdateModel200ParametersOptions;
+  body?: UpdateModel200ParametersBody;
+  headers?: UpdateModel200ParametersHeaders;
+};
 
+export type UpdateModel200VariantsItemParametersOptions = {[key: string]: unknown};
 
-export const UpdateModel200ReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
-  anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
-} as const;
+export type UpdateModel200VariantsItemParametersBody = {[key: string]: unknown};
+
+export type UpdateModel200VariantsItemParametersHeaders = {[key: string]: string};
+
+export type UpdateModel200VariantsItemParameters = {
+  options?: UpdateModel200VariantsItemParametersOptions;
+  body?: UpdateModel200VariantsItemParametersBody;
+  headers?: UpdateModel200VariantsItemParametersHeaders;
+};
+
+export type UpdateModel200VariantsItem = {
+  /**
+     * @minLength 1
+     * @maxLength 64
+     * @pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  id: string;
+  /**
+     * @minLength 1
+     * @maxLength 120
+     */
+  label?: string;
+  parameters: UpdateModel200VariantsItemParameters;
+};
 
 export type UpdateModel200InputModalitiesItem = typeof UpdateModel200InputModalitiesItem[keyof typeof UpdateModel200InputModalitiesItem];
 
@@ -1638,9 +1793,25 @@ export type UpdateModel200 = {
      * @maximum 9007199254740991
      */
   maxOutput: number;
-  thinkingLevels: UpdateModel200ThinkingLevelsItem[];
+  /**
+     * @items.minLength 1
+     * @items.maxLength 64
+     * @items.pattern ^[a-zA-Z0-9][a-zA-Z0-9._-]*$
+     */
+  thinkingLevels: string[];
   parallelToolCalls: boolean;
-  reasoningFormat: UpdateModel200ReasoningFormat;
+  /**
+     * @minLength 1
+     * @maxLength 64
+     */
+  reasoningFormat: string;
+  parameters: UpdateModel200Parameters;
+  /**
+     * @maxItems 32
+     * @nullable
+     */
+  variants: UpdateModel200VariantsItem[] | null;
+  supportsTools: boolean;
   inputModalities: UpdateModel200InputModalitiesItem[];
   enabled: boolean;
   priceIn: string;
@@ -2212,204 +2383,6 @@ export type GetUsageDefault = {
   details?: GetUsageDefaultDetails;
 };
 
-export type ListProviderAdapters200ItemId = typeof ListProviderAdapters200ItemId[keyof typeof ListProviderAdapters200ItemId];
-
-
-export const ListProviderAdapters200ItemId = {
-  openai: 'openai',
-  'openai-compatible': 'openai-compatible',
-  anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  'minimax-anthropic': 'minimax-anthropic',
-  qianwen: 'qianwen',
-  'qianwen-anthropic': 'qianwen-anthropic',
-} as const;
-
-export type ListProviderAdapters200ItemProtocol = typeof ListProviderAdapters200ItemProtocol[keyof typeof ListProviderAdapters200ItemProtocol];
-
-
-export const ListProviderAdapters200ItemProtocol = {
-  openai: 'openai',
-  anthropic: 'anthropic',
-} as const;
-
-export type ListProviderAdapters200ItemReasoningFormat = typeof ListProviderAdapters200ItemReasoningFormat[keyof typeof ListProviderAdapters200ItemReasoningFormat];
-
-
-export const ListProviderAdapters200ItemReasoningFormat = {
-  none: 'none',
-  openai: 'openai',
-  anthropic: 'anthropic',
-  deepseek: 'deepseek',
-  minimax: 'minimax',
-  qwen: 'qwen',
-} as const;
-
-export type ListProviderAdapters200ItemThinkingLevelsItem = typeof ListProviderAdapters200ItemThinkingLevelsItem[keyof typeof ListProviderAdapters200ItemThinkingLevelsItem];
-
-
-export const ListProviderAdapters200ItemThinkingLevelsItem = {
-  off: 'off',
-  low: 'low',
-  medium: 'medium',
-  high: 'high',
-  max: 'max',
-} as const;
-
-export type ListProviderAdapters200Item = {
-  id: ListProviderAdapters200ItemId;
-  label: string;
-  defaultBaseURL: string;
-  protocol: ListProviderAdapters200ItemProtocol;
-  reasoningFormat: ListProviderAdapters200ItemReasoningFormat;
-  thinkingLevels: ListProviderAdapters200ItemThinkingLevelsItem[];
-};
-
-export type ListProviderAdapters400Details = {[key: string]: unknown};
-
-export type ListProviderAdapters400 = {
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  code: number;
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  subCode?: number;
-  message: string;
-  requestId: string;
-  details?: ListProviderAdapters400Details;
-};
-
-export type ListProviderAdapters401Details = {[key: string]: unknown};
-
-export type ListProviderAdapters401 = {
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  code: number;
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  subCode?: number;
-  message: string;
-  requestId: string;
-  details?: ListProviderAdapters401Details;
-};
-
-export type ListProviderAdapters403Details = {[key: string]: unknown};
-
-export type ListProviderAdapters403 = {
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  code: number;
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  subCode?: number;
-  message: string;
-  requestId: string;
-  details?: ListProviderAdapters403Details;
-};
-
-export type ListProviderAdapters404Details = {[key: string]: unknown};
-
-export type ListProviderAdapters404 = {
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  code: number;
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  subCode?: number;
-  message: string;
-  requestId: string;
-  details?: ListProviderAdapters404Details;
-};
-
-export type ListProviderAdapters409Details = {[key: string]: unknown};
-
-export type ListProviderAdapters409 = {
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  code: number;
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  subCode?: number;
-  message: string;
-  requestId: string;
-  details?: ListProviderAdapters409Details;
-};
-
-export type ListProviderAdapters500Details = {[key: string]: unknown};
-
-export type ListProviderAdapters500 = {
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  code: number;
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  subCode?: number;
-  message: string;
-  requestId: string;
-  details?: ListProviderAdapters500Details;
-};
-
-export type ListProviderAdapters503Details = {[key: string]: unknown};
-
-export type ListProviderAdapters503 = {
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  code: number;
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  subCode?: number;
-  message: string;
-  requestId: string;
-  details?: ListProviderAdapters503Details;
-};
-
-export type ListProviderAdaptersDefaultDetails = {[key: string]: unknown};
-
-export type ListProviderAdaptersDefault = {
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  code: number;
-  /**
-     * @minimum -9007199254740991
-     * @maximum 9007199254740991
-     */
-  subCode?: number;
-  message: string;
-  requestId: string;
-  details?: ListProviderAdaptersDefaultDetails;
-};
-
 export type RevealProviderCredential200 = {
   credential: string;
 };
@@ -2706,6 +2679,372 @@ export type ListProviderUpstreamModelsDefault = {
   message: string;
   requestId: string;
   details?: ListProviderUpstreamModelsDefaultDetails;
+};
+
+export type ListProviderConnections200ItemId = typeof ListProviderConnections200ItemId[keyof typeof ListProviderConnections200ItemId];
+
+
+export const ListProviderConnections200ItemId = {
+  'openai-chat': 'openai-chat',
+  'openai-compatible': 'openai-compatible',
+  'openai-responses': 'openai-responses',
+  anthropic: 'anthropic',
+  gemini: 'gemini',
+} as const;
+
+export type ListProviderConnections200Item = {
+  id: ListProviderConnections200ItemId;
+  label: string;
+  defaultBaseURL: string;
+};
+
+export type ListProviderConnections400Details = {[key: string]: unknown};
+
+export type ListProviderConnections400 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: ListProviderConnections400Details;
+};
+
+export type ListProviderConnections401Details = {[key: string]: unknown};
+
+export type ListProviderConnections401 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: ListProviderConnections401Details;
+};
+
+export type ListProviderConnections403Details = {[key: string]: unknown};
+
+export type ListProviderConnections403 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: ListProviderConnections403Details;
+};
+
+export type ListProviderConnections404Details = {[key: string]: unknown};
+
+export type ListProviderConnections404 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: ListProviderConnections404Details;
+};
+
+export type ListProviderConnections409Details = {[key: string]: unknown};
+
+export type ListProviderConnections409 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: ListProviderConnections409Details;
+};
+
+export type ListProviderConnections500Details = {[key: string]: unknown};
+
+export type ListProviderConnections500 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: ListProviderConnections500Details;
+};
+
+export type ListProviderConnections503Details = {[key: string]: unknown};
+
+export type ListProviderConnections503 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: ListProviderConnections503Details;
+};
+
+export type ListProviderConnectionsDefaultDetails = {[key: string]: unknown};
+
+export type ListProviderConnectionsDefault = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: ListProviderConnectionsDefaultDetails;
+};
+
+export type FindModelMetadataParams = {
+/**
+ * @minLength 1
+ * @maxLength 150
+ */
+modelId: string;
+/**
+ * @maxLength 100
+ */
+providerId?: string;
+};
+
+export type FindModelMetadata200ItemSource = typeof FindModelMetadata200ItemSource[keyof typeof FindModelMetadata200ItemSource];
+
+
+export const FindModelMetadata200ItemSource = {
+  modelsdev: 'models.dev',
+} as const;
+
+export type FindModelMetadata200ItemCurrency = typeof FindModelMetadata200ItemCurrency[keyof typeof FindModelMetadata200ItemCurrency];
+
+
+export const FindModelMetadata200ItemCurrency = {
+  USD: 'USD',
+} as const;
+
+export type FindModelMetadata200ItemPriceUnit = typeof FindModelMetadata200ItemPriceUnit[keyof typeof FindModelMetadata200ItemPriceUnit];
+
+
+export const FindModelMetadata200ItemPriceUnit = {
+  'per-million-tokens': 'per-million-tokens',
+} as const;
+
+export type FindModelMetadata200Item = {
+  source: FindModelMetadata200ItemSource;
+  providerId: string;
+  modelId: string;
+  name: string;
+  /** @pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+  fetchedAt: string;
+  updatedAt?: string;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  contextWindow?: number;
+  /**
+     * @maximum 9007199254740991
+     * @exclusiveMinimum 0
+     */
+  maxOutput?: number;
+  priceIn?: string;
+  priceOut?: string;
+  priceCacheRead?: string;
+  currency: FindModelMetadata200ItemCurrency;
+  priceUnit: FindModelMetadata200ItemPriceUnit;
+  supportsTools?: boolean;
+  supportsImages?: boolean;
+  reasoningLevels?: string[];
+};
+
+export type FindModelMetadata400Details = {[key: string]: unknown};
+
+export type FindModelMetadata400 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: FindModelMetadata400Details;
+};
+
+export type FindModelMetadata401Details = {[key: string]: unknown};
+
+export type FindModelMetadata401 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: FindModelMetadata401Details;
+};
+
+export type FindModelMetadata403Details = {[key: string]: unknown};
+
+export type FindModelMetadata403 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: FindModelMetadata403Details;
+};
+
+export type FindModelMetadata404Details = {[key: string]: unknown};
+
+export type FindModelMetadata404 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: FindModelMetadata404Details;
+};
+
+export type FindModelMetadata409Details = {[key: string]: unknown};
+
+export type FindModelMetadata409 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: FindModelMetadata409Details;
+};
+
+export type FindModelMetadata500Details = {[key: string]: unknown};
+
+export type FindModelMetadata500 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: FindModelMetadata500Details;
+};
+
+export type FindModelMetadata503Details = {[key: string]: unknown};
+
+export type FindModelMetadata503 = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: FindModelMetadata503Details;
+};
+
+export type FindModelMetadataDefaultDetails = {[key: string]: unknown};
+
+export type FindModelMetadataDefault = {
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  code: number;
+  /**
+     * @minimum -9007199254740991
+     * @maximum 9007199254740991
+     */
+  subCode?: number;
+  message: string;
+  requestId: string;
+  details?: FindModelMetadataDefaultDetails;
 };
 
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
@@ -4344,101 +4683,6 @@ export function useGetUsage<TData = Awaited<ReturnType<typeof getUsage>>, TError
 
 
 
-export const getListProviderAdaptersUrl = () => {
-
-
-
-
-  return `/admin/model-config/provider-adapters`
-}
-
-export const listProviderAdapters = async ( options?: Parameters<typeof apiMutator>[1]): Promise<ListProviderAdapters200Item[]> => {
-
-  return apiMutator<ListProviderAdapters200Item[]>(getListProviderAdaptersUrl(),
-  {
-    ...options,
-    method: 'GET'
-
-
-  }
-);}
-
-
-
-
-
-export const getListProviderAdaptersQueryKey = () => {
-    return [
-    `/admin/model-config/provider-adapters`
-    ] as const;
-    }
-
-
-export const getListProviderAdaptersQueryOptions = <TData = Awaited<ReturnType<typeof listProviderAdapters>>, TError = ErrorType<ListProviderAdapters400 | ListProviderAdapters401 | ListProviderAdapters403 | ListProviderAdapters404 | ListProviderAdapters409 | ListProviderAdapters500 | ListProviderAdapters503 | ListProviderAdaptersDefault>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderAdapters>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
-) => {
-
-const {query: queryOptions, request: requestOptions} = options ?? {};
-
-  const queryKey =  queryOptions?.queryKey ?? getListProviderAdaptersQueryKey();
-
-
-
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listProviderAdapters>>> = ({ signal }) => listProviderAdapters({ signal, ...requestOptions });
-
-
-
-
-
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listProviderAdapters>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
-}
-
-export type ListProviderAdaptersQueryResult = NonNullable<Awaited<ReturnType<typeof listProviderAdapters>>>
-export type ListProviderAdaptersQueryError = ErrorType<ListProviderAdapters400 | ListProviderAdapters401 | ListProviderAdapters403 | ListProviderAdapters404 | ListProviderAdapters409 | ListProviderAdapters500 | ListProviderAdapters503 | ListProviderAdaptersDefault>
-
-
-export function useListProviderAdapters<TData = Awaited<ReturnType<typeof listProviderAdapters>>, TError = ErrorType<ListProviderAdapters400 | ListProviderAdapters401 | ListProviderAdapters403 | ListProviderAdapters404 | ListProviderAdapters409 | ListProviderAdapters500 | ListProviderAdapters503 | ListProviderAdaptersDefault>>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderAdapters>>, TError, TData>> & Pick<
-        DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listProviderAdapters>>,
-          TError,
-          Awaited<ReturnType<typeof listProviderAdapters>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiMutator>}
- , queryClient?: QueryClient
-  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useListProviderAdapters<TData = Awaited<ReturnType<typeof listProviderAdapters>>, TError = ErrorType<ListProviderAdapters400 | ListProviderAdapters401 | ListProviderAdapters403 | ListProviderAdapters404 | ListProviderAdapters409 | ListProviderAdapters500 | ListProviderAdapters503 | ListProviderAdaptersDefault>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderAdapters>>, TError, TData>> & Pick<
-        UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listProviderAdapters>>,
-          TError,
-          Awaited<ReturnType<typeof listProviderAdapters>>
-        > , 'initialData'
-      >, request?: SecondParameter<typeof apiMutator>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useListProviderAdapters<TData = Awaited<ReturnType<typeof listProviderAdapters>>, TError = ErrorType<ListProviderAdapters400 | ListProviderAdapters401 | ListProviderAdapters403 | ListProviderAdapters404 | ListProviderAdapters409 | ListProviderAdapters500 | ListProviderAdapters503 | ListProviderAdaptersDefault>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderAdapters>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
- , queryClient?: QueryClient
-  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-
-export function useListProviderAdapters<TData = Awaited<ReturnType<typeof listProviderAdapters>>, TError = ErrorType<ListProviderAdapters400 | ListProviderAdapters401 | ListProviderAdapters403 | ListProviderAdapters404 | ListProviderAdapters409 | ListProviderAdapters500 | ListProviderAdapters503 | ListProviderAdaptersDefault>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderAdapters>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
- , queryClient?: QueryClient
- ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
-
-  const queryOptions = getListProviderAdaptersQueryOptions(options)
-
-  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
-
-  return withQueryKey(query, queryOptions.queryKey);
-}
-
-
-
-
-
-
-
 export const getRevealProviderCredentialUrl = (providerId: string,) => {
 
 
@@ -4617,6 +4861,203 @@ export function useListProviderUpstreamModels<TData = Awaited<ReturnType<typeof 
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getListProviderUpstreamModelsQueryOptions(providerId,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListProviderConnectionsUrl = () => {
+
+
+
+
+  return `/admin/model-config/provider-connections`
+}
+
+export const listProviderConnections = async ( options?: Parameters<typeof apiMutator>[1]): Promise<ListProviderConnections200Item[]> => {
+
+  return apiMutator<ListProviderConnections200Item[]>(getListProviderConnectionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListProviderConnectionsQueryKey = () => {
+    return [
+    `/admin/model-config/provider-connections`
+    ] as const;
+    }
+
+
+export const getListProviderConnectionsQueryOptions = <TData = Awaited<ReturnType<typeof listProviderConnections>>, TError = ErrorType<ListProviderConnections400 | ListProviderConnections401 | ListProviderConnections403 | ListProviderConnections404 | ListProviderConnections409 | ListProviderConnections500 | ListProviderConnections503 | ListProviderConnectionsDefault>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderConnections>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListProviderConnectionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listProviderConnections>>> = ({ signal }) => listProviderConnections({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listProviderConnections>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListProviderConnectionsQueryResult = NonNullable<Awaited<ReturnType<typeof listProviderConnections>>>
+export type ListProviderConnectionsQueryError = ErrorType<ListProviderConnections400 | ListProviderConnections401 | ListProviderConnections403 | ListProviderConnections404 | ListProviderConnections409 | ListProviderConnections500 | ListProviderConnections503 | ListProviderConnectionsDefault>
+
+
+export function useListProviderConnections<TData = Awaited<ReturnType<typeof listProviderConnections>>, TError = ErrorType<ListProviderConnections400 | ListProviderConnections401 | ListProviderConnections403 | ListProviderConnections404 | ListProviderConnections409 | ListProviderConnections500 | ListProviderConnections503 | ListProviderConnectionsDefault>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderConnections>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProviderConnections>>,
+          TError,
+          Awaited<ReturnType<typeof listProviderConnections>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListProviderConnections<TData = Awaited<ReturnType<typeof listProviderConnections>>, TError = ErrorType<ListProviderConnections400 | ListProviderConnections401 | ListProviderConnections403 | ListProviderConnections404 | ListProviderConnections409 | ListProviderConnections500 | ListProviderConnections503 | ListProviderConnectionsDefault>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderConnections>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProviderConnections>>,
+          TError,
+          Awaited<ReturnType<typeof listProviderConnections>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListProviderConnections<TData = Awaited<ReturnType<typeof listProviderConnections>>, TError = ErrorType<ListProviderConnections400 | ListProviderConnections401 | ListProviderConnections403 | ListProviderConnections404 | ListProviderConnections409 | ListProviderConnections500 | ListProviderConnections503 | ListProviderConnectionsDefault>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderConnections>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListProviderConnections<TData = Awaited<ReturnType<typeof listProviderConnections>>, TError = ErrorType<ListProviderConnections400 | ListProviderConnections401 | ListProviderConnections403 | ListProviderConnections404 | ListProviderConnections409 | ListProviderConnections500 | ListProviderConnections503 | ListProviderConnectionsDefault>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderConnections>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListProviderConnectionsQueryOptions(options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getFindModelMetadataUrl = (params: FindModelMetadataParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/admin/model-config/model-metadata?${stringifiedParams}` : `/admin/model-config/model-metadata`
+}
+
+export const findModelMetadata = async (params: FindModelMetadataParams, options?: Parameters<typeof apiMutator>[1]): Promise<FindModelMetadata200Item[]> => {
+
+  return apiMutator<FindModelMetadata200Item[]>(getFindModelMetadataUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getFindModelMetadataQueryKey = (params?: FindModelMetadataParams,) => {
+    return [
+    `/admin/model-config/model-metadata`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getFindModelMetadataQueryOptions = <TData = Awaited<ReturnType<typeof findModelMetadata>>, TError = ErrorType<FindModelMetadata400 | FindModelMetadata401 | FindModelMetadata403 | FindModelMetadata404 | FindModelMetadata409 | FindModelMetadata500 | FindModelMetadata503 | FindModelMetadataDefault>>(params: FindModelMetadataParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof findModelMetadata>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getFindModelMetadataQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof findModelMetadata>>> = ({ signal }) => findModelMetadata(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof findModelMetadata>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type FindModelMetadataQueryResult = NonNullable<Awaited<ReturnType<typeof findModelMetadata>>>
+export type FindModelMetadataQueryError = ErrorType<FindModelMetadata400 | FindModelMetadata401 | FindModelMetadata403 | FindModelMetadata404 | FindModelMetadata409 | FindModelMetadata500 | FindModelMetadata503 | FindModelMetadataDefault>
+
+
+export function useFindModelMetadata<TData = Awaited<ReturnType<typeof findModelMetadata>>, TError = ErrorType<FindModelMetadata400 | FindModelMetadata401 | FindModelMetadata403 | FindModelMetadata404 | FindModelMetadata409 | FindModelMetadata500 | FindModelMetadata503 | FindModelMetadataDefault>>(
+ params: FindModelMetadataParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof findModelMetadata>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof findModelMetadata>>,
+          TError,
+          Awaited<ReturnType<typeof findModelMetadata>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useFindModelMetadata<TData = Awaited<ReturnType<typeof findModelMetadata>>, TError = ErrorType<FindModelMetadata400 | FindModelMetadata401 | FindModelMetadata403 | FindModelMetadata404 | FindModelMetadata409 | FindModelMetadata500 | FindModelMetadata503 | FindModelMetadataDefault>>(
+ params: FindModelMetadataParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof findModelMetadata>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof findModelMetadata>>,
+          TError,
+          Awaited<ReturnType<typeof findModelMetadata>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useFindModelMetadata<TData = Awaited<ReturnType<typeof findModelMetadata>>, TError = ErrorType<FindModelMetadata400 | FindModelMetadata401 | FindModelMetadata403 | FindModelMetadata404 | FindModelMetadata409 | FindModelMetadata500 | FindModelMetadata503 | FindModelMetadataDefault>>(
+ params: FindModelMetadataParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof findModelMetadata>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useFindModelMetadata<TData = Awaited<ReturnType<typeof findModelMetadata>>, TError = ErrorType<FindModelMetadata400 | FindModelMetadata401 | FindModelMetadata403 | FindModelMetadata404 | FindModelMetadata409 | FindModelMetadata500 | FindModelMetadata503 | FindModelMetadataDefault>>(
+ params: FindModelMetadataParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof findModelMetadata>>, TError, TData>>, request?: SecondParameter<typeof apiMutator>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getFindModelMetadataQueryOptions(params,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

@@ -24,13 +24,37 @@ export interface Checkpoint {
     priceIn: string;
     priceOut: string;
     priceCacheRead: string;
+    /** Execution parameters are pinned separately from credentials and current access checks. */
+    connection?: {
+      provider: Pick<
+        import("../model-config/index.js").ProviderRow,
+        "id" | "adapterId" | "protocol" | "connectionType" | "baseUrl" | "parameters"
+      >;
+      model: Pick<
+        import("../model-config/index.js").ModelRow,
+        | "upstreamName"
+        | "contextWindow"
+        | "maxOutput"
+        | "thinkingLevels"
+        | "reasoningFormat"
+        | "parameters"
+        | "variants"
+        | "supportsImages"
+        | "supportsTools"
+        | "parallelToolCalls"
+      >;
+    };
   };
   execution?: AcceptedExecution;
   nativeState: JsonValue;
   /** Durable before an ACP prompt write. Recovery must not submit it again. */
   submissionAttempted?: boolean;
   executions: ExecutionRecord[];
-  interactions: (Interaction & { response?: InteractionResponse; acceptedRevision?: number; acpRequest?: { id: string | number; allow: string; reject: string } })[];
+  interactions: (Interaction & {
+    response?: InteractionResponse;
+    acceptedRevision?: number;
+    acpRequest?: { id: string | number; allow: string; reject: string };
+  })[];
   continuation?: JsonValue;
   approvals: string[];
   reservedInputs: { id: string; messageId: string }[];
@@ -99,11 +123,7 @@ export function nativeSnapshot(checkpoint: Checkpoint, revision: number): Sessio
     ...(checkpoint.continuation !== undefined ? { continuation: checkpoint.continuation } : {}),
   };
 }
-export const runView = (run: {
-  id: string;
-  state: RunView["state"];
-  failureReason?: string | null;
-}): RunView => ({
+export const runView = (run: { id: string; state: RunView["state"]; failureReason?: string | null }): RunView => ({
   id: run.id,
   state: run.state,
   ...(run.failureReason ? { reason: run.failureReason } : {}),

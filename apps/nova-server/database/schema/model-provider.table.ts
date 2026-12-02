@@ -1,9 +1,8 @@
-import { boolean, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { userIdColumn } from "./user-id.js";
 import type { users } from "./user.table.js";
-import type { ProviderId, ProviderProtocol } from "@nnova/harness/plugins/model-ai-sdk";
-
-export type { ProviderProtocol };
+import type { ConnectionType, ModelParameters } from "@nova/model-provider";
+export type ProviderProtocol = "openai" | "anthropic" | "gemini";
 
 /**
  * Provider credentials are encrypted by the model-config service before persistence.
@@ -14,8 +13,10 @@ export const modelProviders = pgTable(
   {
     id: uuid("id").defaultRandom().primaryKey(),
     protocol: text("protocol").$type<ProviderProtocol>().notNull(),
-    /** 模型插件注册的 {@link ProviderId}。为 `null` 时沿用旧提供商的逐模型适配器选择。 */
-    adapterId: text("adapter_id").$type<ProviderId>(),
+    /** Legacy UI migration metadata; ignored by the runtime. */
+    adapterId: text("adapter_id"),
+    connectionType: text("connection_type").$type<ConnectionType>(),
+    parameters: jsonb("parameters").$type<ModelParameters>().default({}).notNull(),
     name: text("name").notNull(),
     baseUrl: text("base_url").notNull(),
     credentialCiphertext: text("credential_ciphertext"),

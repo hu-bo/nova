@@ -22,7 +22,7 @@ import {
   useModelMutations,
   type ModelDraft,
 } from "@/features/models";
-import { providerQueryOptions, providerAdapterQueryOptions } from "@/features/providers";
+import { providerQueryOptions } from "@/features/providers";
 
 type Confirmation = { kind: "disable" | "delete"; model: Model } | null;
 
@@ -44,30 +44,27 @@ const CONFIRMATION_COPY = {
 
 /** 行内文本匹配（原型表格搜索）：任一展示字段命中即保留。 */
 function matchesTerm(model: Model, term: string) {
-  return [model.publicName, model.providerName, model.upstreamName].some((text) =>
-    text?.toLowerCase().includes(term),
-  );
+  return [model.publicName, model.providerName, model.upstreamName].some((text) => text?.toLowerCase().includes(term));
 }
 
 export function ModelsPage() {
   const modelsQuery = useQuery(modelQueryOptions());
   const providersQuery = useQuery(providerQueryOptions());
-  const adaptersQuery = useQuery(providerAdapterQueryOptions());
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Model | null>(null);
   const [draft, setDraft] = useState<ModelDraft | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation>(null);
   const [term, setTerm] = useState("");
-  const { saveMutation, stateMutation, deleteMutation } = useModelMutations(editing);
+  const { saveMutation, stateMutation, deleteMutation } = useModelMutations(editing, providersQuery.data ?? []);
   const models = modelsQuery.data ?? [];
   const providers = providersQuery.data ?? [];
-  const qianwenProviders = providers.filter((provider) => provider.adapterId === "qianwen");
+  const discoveryProviders = providers.filter((provider) => provider.enabled);
   const visible = models.filter((model) => {
     const needle = term.trim().toLowerCase();
     return !needle || matchesTerm(model, needle);
   });
-  const error = modelsQuery.error ?? providersQuery.error ?? adaptersQuery.error;
+  const error = modelsQuery.error ?? providersQuery.error;
   const confirm = confirmation
     ? {
         ...CONFIRMATION_COPY[confirmation.kind],
@@ -79,8 +76,7 @@ export function ModelsPage() {
 
   /** 目录主体按优先级呈现：加载中 → 出错 → 空目录 → 模型面板。 */
   function renderCatalog() {
-    if (modelsQuery.isLoading || providersQuery.isLoading || adaptersQuery.isLoading)
-      return <LoadingState label="正在加载模型目录" />;
+    if (modelsQuery.isLoading || providersQuery.isLoading) return <LoadingState label="正在加载模型目录" />;
     if (error)
       return (
         <ErrorState
@@ -88,7 +84,6 @@ export function ModelsPage() {
           onRetry={() => {
             void modelsQuery.refetch();
             void providersQuery.refetch();
-            void adaptersQuery.refetch();
           }}
         />
       );
@@ -121,7 +116,7 @@ export function ModelsPage() {
                 <th className={tableHeadClass}>公开名称</th>
                 <th className={tableHeadClass}>上游映射</th>
                 <th className={tableHeadClass}>容量</th>
-                <th className={tableHeadClass}>Reasoning</th>
+                <th className={tableHeadClass}>推理档位</th>
                 <th className={tableHeadClass}>价格（入 / 出 / 缓存）</th>
                 <th className={tableHeadClass}>状态</th>
                 <th className={`${tableHeadClass} text-right`}>操作</th>
@@ -138,18 +133,20 @@ export function ModelsPage() {
                   </td>
                   <td className={tableCellClass}>
                     <ClipText text={model.providerName} className="max-w-[135px] font-semibold text-foreground" />
-                    <ClipText text={model.upstreamName} className="mt-0.5 font-mono text-[11px] text-muted-foreground" />
+                    <ClipText
+                      text={model.upstreamName}
+                      className="mt-0.5 font-mono text-[11px] text-muted-foreground"
+                    />
                   </td>
                   <td className={tableCellClass}>
                     <p className="tabular-nums text-foreground">{formatTokens(model.contextWindow)}</p>
                     <p className={tableSublineClass}>输出 {formatTokens(model.maxOutput)}</p>
                   </td>
                   <td className={tableCellClass}>
-                    <p>
-                      {model.reasoningFormat === "none" ? "●" : "◉"} {model.reasoningFormat}
-                    </p>
                     <p className={tableSublineClass}>
-                      {model.thinkingLevels.length ? model.thinkingLevels.join(" / ") : "不支持 thinking"}
+                      {(model.variants ?? []).length
+                        ? (model.variants ?? []).map((variant) => variant.label ?? variant.id).join(" / ")
+                        : "上游默认参数"}
                     </p>
                   </td>
                   <td className={tableCellClass}>
@@ -212,10 +209,10 @@ export function ModelsPage() {
         title="模型目录"
         action={
           <div className="flex items-center gap-2">
-            {qianwenProviders.length > 0 && (
+            {discoveryProviders.length > 0 && (
               <Button variant="secondary" size="sm" onPress={() => setImportOpen(true)}>
                 <DownloadCloud className="size-4" aria-hidden="true" />
-                拉取千问模型
+                拉取上游模型
               </Button>
             )}
             <Button
@@ -244,7 +241,6 @@ export function ModelsPage() {
         model={editing}
         draft={draft}
         providers={providers}
-        adapters={adaptersQuery.data ?? []}
         pending={saveMutation.isPending}
         onClose={() => {
           setFormOpen(false);

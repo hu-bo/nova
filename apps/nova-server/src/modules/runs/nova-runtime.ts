@@ -148,24 +148,53 @@ export class NovaRuntime implements RuntimeAdapter {
     const pinnedProfile = execution?.agentProfile;
     const effectiveModelId =
       pinnedProfile && "source" in pinnedProfile ? pinnedProfile.modelId ?? configuration.modelId : configuration.modelId;
+    const pinnedConnection = context.checkpoint.modelSnapshot?.connection;
     const route = await this.deps.models.resolve(
       effectiveModelId,
       conversation.ownerUserId,
-      configuration.reasoningEffort ?? null,
+      pinnedConnection ? null : (configuration.reasoningEffort ?? null),
     );
-    const pinDefaultModel = configuration.modelId === null && effectiveModelId === null;
-    await repository.pinModel(
-      claim,
-      {
-        modelId: route.model.id,
-        modelName: route.model.upstreamName,
-        version: route.model.version,
-        priceIn: route.model.priceIn,
-        priceOut: route.model.priceOut,
-        priceCacheRead: route.model.priceCacheRead,
+    if (pinnedConnection) {
+      if (route.provider.id !== pinnedConnection.provider.id)
+        throw new DomainError("CONFLICT", "The pinned provider is no longer available", {
+          reason: "MODEL_UNAVAILABLE",
+        });
+      route.provider = { ...route.provider, ...pinnedConnection.provider };
+      route.model = { ...route.model, ...pinnedConnection.model };
+    }
+    const modelSnapshot = context.checkpoint.modelSnapshot ?? {
+      modelId: route.model.id,
+      modelName: route.model.upstreamName,
+      version: route.model.version,
+      priceIn: route.model.priceIn,
+      priceOut: route.model.priceOut,
+      priceCacheRead: route.model.priceCacheRead,
+      connection: {
+        provider: {
+          id: route.provider.id,
+          adapterId: route.provider.adapterId,
+          protocol: route.provider.protocol,
+          connectionType: route.provider.connectionType ?? null,
+          baseUrl: route.provider.baseUrl,
+          parameters: route.provider.parameters ?? {},
+        },
+        model: {
+          upstreamName: route.model.upstreamName,
+          contextWindow: route.model.contextWindow,
+          maxOutput: route.model.maxOutput,
+          thinkingLevels: route.model.thinkingLevels,
+          reasoningFormat: route.model.reasoningFormat,
+          parameters: route.model.parameters ?? {},
+          variants: route.model.variants ?? null,
+          supportsImages: route.model.supportsImages,
+          supportsTools: route.model.supportsTools ?? true,
+          parallelToolCalls: route.model.parallelToolCalls,
+        },
       },
-      pinDefaultModel,
-    );
+    };
+    const pinDefaultModel = configuration.modelId === null && effectiveModelId === null;
+    await repository.pinModel(claim, modelSnapshot, pinDefaultModel);
+    context.checkpoint.modelSnapshot = modelSnapshot;
     if (pinDefaultModel) {
       configuration.modelId = route.model.id;
     }
@@ -452,7 +481,7 @@ export class NovaRuntime implements RuntimeAdapter {
     const repetitionConfirmations = new Map<string, ReturnType<ToolPolicy["authorize"]>>();
     this.harness = await createCodingHarness({
       model: {
-        plugin: configuredModelPlugin(route, this.deps.uploads, conversation.ownerUserId, this.deps.logger),
+        plugin: configuredModelPlugin(route, this.deps.uploads, conversation.ownerUserId, this.deps.logger, configuration.reasoningEffort),
         modelId: route.model.id,
       },
       sessionId: conversation.id,
@@ -561,7 +590,6 @@ export class NovaRuntime implements RuntimeAdapter {
     const options = {
       runId: claim.id,
       signal: context.signal,
-      ...(configuration.reasoningEffort ? { reasoningEffort: configuration.reasoningEffort } : {}),
     };
     let result;
     if (command.kind === "recover") {

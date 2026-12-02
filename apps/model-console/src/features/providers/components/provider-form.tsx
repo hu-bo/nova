@@ -1,17 +1,18 @@
+import { providerTemplates, legacyConnectionType } from "@nova/agent-ui-contracts/provider-templates";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ListBox, Select } from "@heroui/react";
 import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Controller, useForm } from "react-hook-form";
-import { providerSchema, type ProviderFormValues } from "../provider-form.schema";
+import { providerSchema, type ProviderFormValues, type ProviderFormFields } from "../provider-form.schema";
 import { useProviderCredentialCopy } from "../provider-credential";
 import { CredentialCopyIcon } from "./credential-copy-icon";
 import { formFeedbackFrom, type CreateProvider, type Provider, type UpdateProvider } from "@/api/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, dialogFooterClass } from "@/components/ui/dialog";
 import { FieldLabel, Input, fieldInputClass } from "@/components/ui/form";
-import { providerAdapterQueryOptions } from "../provider-queries";
+import { providerConnectionQueryOptions } from "../provider-queries";
 import { ErrorState } from "@/components/ui/feedback";
 
 export function ProviderForm({
@@ -28,11 +29,17 @@ export function ProviderForm({
   onSubmit: (input: CreateProvider | UpdateProvider) => Promise<unknown>;
 }) {
   const editing = provider !== null;
-  const adaptersQuery = useQuery(providerAdapterQueryOptions());
+  const adaptersQuery = useQuery(providerConnectionQueryOptions());
   const adapters = adaptersQuery.data ?? [];
   const defaultAdapter = adapters[0];
+  const legacyConnection = legacyConnectionType({
+    adapterId: provider?.adapterId,
+    protocol: provider?.protocol,
+    reasoningFormat: "none",
+  });
   const dialogDescription = editing ? "留空凭据字段即可保留当前密钥。" : "配置官方或中转商的连接地址与凭据。";
   const [formError, setFormError] = useState<string | null>(null);
+  const [templateId, setTemplateId] = useState<string | null>(null);
   const { copy, pendingId, copiedId } = useProviderCredentialCopy();
   const {
     register,
@@ -43,12 +50,13 @@ export function ProviderForm({
     getValues,
     setError,
     formState: { errors },
-  } = useForm<ProviderFormValues>({
+  } = useForm<ProviderFormFields, unknown, ProviderFormValues>({
     resolver: zodResolver(providerSchema),
     resetOptions: { keepDirtyValues: true },
     values: provider
       ? {
-          adapterId: provider.adapterId ?? "",
+          connectionType: provider.connectionType ?? legacyConnection,
+          parameters: JSON.stringify(provider.parameters ?? {}, null, 2),
           name: provider.name,
           baseUrl: provider.baseUrl,
           credential: "",
@@ -56,7 +64,8 @@ export function ProviderForm({
           isPublic: provider.isPublic,
         }
       : {
-          adapterId: defaultAdapter?.id ?? "",
+          connectionType: defaultAdapter?.id ?? "openai-compatible",
+          parameters: "{}",
           name: "",
           baseUrl: defaultAdapter?.defaultBaseURL ?? "",
           credential: "",
@@ -68,13 +77,14 @@ export function ProviderForm({
   const close = () => {
     if (pending) return;
     setFormError(null);
+    setTemplateId(null);
     reset();
     onClose();
   };
   const submit = handleSubmit(async (values) => {
-    const adapter = adapters.find((item) => item.id === values.adapterId);
+    const adapter = adapters.find((item) => item.id === values.connectionType);
     if (!adapter && !editing) {
-      setError("adapterId", { message: "请选择供应商" });
+      setError("connectionType", { message: "请选择连接方式" });
       return;
     }
     if (!editing && !values.credential.trim()) {
@@ -84,7 +94,8 @@ export function ProviderForm({
     setFormError(null);
     const credential = values.credential.trim();
     const shared = {
-      ...(adapter ? { adapterId: adapter.id } : {}),
+      connectionType: values.connectionType,
+      parameters: values.parameters,
       name: values.name.trim(),
       baseUrl: values.baseUrl,
       isPublic: values.isPublic,
@@ -97,6 +108,7 @@ export function ProviderForm({
     }
     try {
       await onSubmit(input);
+      setTemplateId(null);
       reset();
       onClose();
     } catch (error) {
@@ -115,26 +127,62 @@ export function ProviderForm({
       onClose={close}
       size="md"
     >
-      <form onSubmit={submit} className="min-w-0 space-y-3.5">
+      <form onSubmit={submit} className="min-w-0 space-y-3.5 text-foreground">
         {formError && (
           <div className="rounded-md bg-danger-soft p-2.5 text-xs text-danger ring-1 ring-danger/25" role="alert">
             {formError}
           </div>
         )}
         {adaptersQuery.error && <ErrorState error={adaptersQuery.error} onRetry={() => void adaptersQuery.refetch()} />}
+        <FieldLabel label="套用模板" hint="只预填草稿，所有字段均可继续修改">
+          <Select
+            aria-label="套用模板"
+            selectedKey={templateId}
+            placeholder="选择厂商模板（可选）"
+            onSelectionChange={(key) => {
+              const template = providerTemplates.find((item) => item.id === key);
+              if (!template) return;
+              setTemplateId(template.id);
+              setValue("connectionType", template.connectionType, { shouldDirty: true });
+              setValue("baseUrl", template.baseUrl, { shouldDirty: true });
+              setValue("parameters", JSON.stringify(template.parameters, null, 2), { shouldDirty: true });
+              if (!getValues("name")) setValue("name", template.label, { shouldDirty: true });
+            }}
+          >
+            <Select.Trigger className={fieldInputClass}>
+              <Select.Value />
+              <Select.Indicator />
+            </Select.Trigger>
+            <Select.Popover>
+              <ListBox>
+                {providerTemplates.map((template) => (
+                  <ListBox.Item key={template.id} id={template.id} textValue={template.label}>
+                    {template.label}
+                    <ListBox.ItemIndicator />
+                  </ListBox.Item>
+                ))}
+              </ListBox>
+            </Select.Popover>
+          </Select>
+        </FieldLabel>
+        {providerTemplates.find((item) => item.id === templateId)?.credentialHint && (
+          <p className="text-xs text-muted-foreground">
+            {providerTemplates.find((item) => item.id === templateId)?.credentialHint}
+          </p>
+        )}
         <FieldLabel
-          label="供应商"
-          hint="自动处理连接协议和推理参数，可自定义 Base URL"
-          error={errors.adapterId?.message}
+          label="连接方式"
+          hint="按实际 API 协议选择，可自定义 Base URL"
+          error={errors.connectionType?.message}
         >
           <Controller
             control={control}
-            name="adapterId"
+            name="connectionType"
             render={({ field }) => (
               <Select
-                aria-label="供应商"
+                aria-label="连接方式"
                 selectedKey={field.value || null}
-                placeholder={editing ? "旧配置（按模型适配）" : "请选择供应商"}
+                placeholder="请选择连接方式"
                 isDisabled={adaptersQuery.isPending}
                 onSelectionChange={(key) => {
                   const next = adapters.find((item) => item.id === key);
@@ -186,6 +234,16 @@ export function ProviderForm({
             />
           </FieldLabel>
         </div>
+        <details className="rounded-md border border-border p-2.5">
+          <summary className="cursor-pointer text-xs font-medium text-foreground">高级请求参数</summary>
+          <FieldLabel
+            label="连接默认参数"
+            hint="JSON：options、body、headers；不填写凭据"
+            error={errors.parameters?.message}
+          >
+            <textarea {...register("parameters")} rows={5} className={`${fieldInputClass} mt-2 h-auto font-mono`} />
+          </FieldLabel>
+        </details>
         <FieldLabel
           label={editing ? "替换凭据" : "访问凭据"}
           hint={editing ? undefined : "保存后仅展示掩码"}

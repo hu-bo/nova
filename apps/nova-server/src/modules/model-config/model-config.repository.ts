@@ -19,12 +19,13 @@ export type ProviderInsert = Pick<
   typeof modelProviders.$inferInsert,
   | "protocol"
   | "adapterId"
+  | "connectionType"
+  | "parameters"
   | "name"
   | "baseUrl"
   | "credentialCiphertext"
   | "credentialMasked"
   | "enabled"
-
   | "ownerId"
 >;
 export type ProviderPatch = Partial<
@@ -32,12 +33,13 @@ export type ProviderPatch = Partial<
     ProviderInsert,
     | "protocol"
     | "adapterId"
+    | "connectionType"
+    | "parameters"
     | "name"
     | "baseUrl"
     | "credentialCiphertext"
     | "credentialMasked"
     | "enabled"
-
     | "ownerId"
   >
 >;
@@ -52,6 +54,9 @@ export type ModelWrite = Pick<
   | "thinkingLevels"
   | "parallelToolCalls"
   | "reasoningFormat"
+  | "parameters"
+  | "variants"
+  | "supportsTools"
   | "supportsImages"
   | "enabled"
   | "priceIn"

@@ -1,5 +1,5 @@
 import { createScope, defineRepository, type RepositoryDatabase, type TransactionOptions } from "../../shared/scope.js";
-import { normalizeModelMessage } from "@nnova/harness/plugins/model-ai-sdk";
+import { normalizeModelMessage } from "@nova/model-provider";
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, getTableColumns, gt, inArray, isNull, or, sql } from "drizzle-orm";
 import {

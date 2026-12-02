@@ -60,7 +60,7 @@ export async function executeHarnessCase(config: DynamicExecutionConfig): Promis
   try {
     const [harness, modelPlugin, contextPlugin, sessionPlugin, toolsPlugin, loopPlugin, skillsPlugin] = await Promise.all([
       import("@nnova/harness"),
-      import("@nnova/harness/plugins/model-ai-sdk"),
+      import("@nova/model-provider"),
       import("@nnova/harness/plugins/context"),
       import("@nnova/harness/plugins/session-memory"),
       import("@nnova/harness/plugins/tools"),
@@ -76,7 +76,7 @@ export async function executeHarnessCase(config: DynamicExecutionConfig): Promis
             models: [
               {
                 id: "skill-eval",
-                protocol: "openai-chat",
+                connectionType: "openai-compatible",
                 baseURL: config.model.baseURL,
                 apiKey: config.model.apiKey,
                 model: config.model.model,

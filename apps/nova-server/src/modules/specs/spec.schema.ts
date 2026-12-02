@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { conversationIdSchema, pendingInputIdSchema, runIdSchema } from "@nova/agent-ui-contracts";
+import { configurationSchema, conversationIdSchema, pendingInputIdSchema, runIdSchema } from "@nova/agent-ui-contracts";
 import { taskPlanSchema } from "@nova/agent-ui-contracts/spec";
 export { taskCheckSchema, taskSchema, taskPlanSchema } from "@nova/agent-ui-contracts/spec";
 import type { SpecTask } from "../../../database/schema/spec-revision.table.js";
@@ -11,7 +11,7 @@ export const specParamsSchema = z.object({ projectId: z.uuid(), specId: z.uuid()
 export const projectParamsSchema = z.object({ projectId: z.uuid() }).strict();
 export const revisionQuerySchema = z.object({ revision: z.coerce.number().int().positive().optional() }).strict();
 export const listQuerySchema = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50), cursor: z.string().max(256).optional() }).strict();
-const specModelConfigurationSchema = z.object({ backendId: z.string().min(1), modelId: z.uuid().nullable(), reasoningEffort: z.enum(["off", "low", "medium", "high", "max"]).optional() }).strict();
+const specModelConfigurationSchema = z.object({ backendId: z.string().min(1), modelId: z.uuid().nullable(), reasoningEffort: configurationSchema.shape.reasoningEffort }).strict();
 export const createSpecSchema = z.object({
   title: z.string().trim().min(1).max(200), brief: text(131072),
   startGeneration: z.boolean().optional(), configuration: specModelConfigurationSchema.optional(),

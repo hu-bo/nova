@@ -1,7 +1,10 @@
 import { z } from "zod";
+import { CreateProviderBodyConnectionType } from "@/api/generated/model-config";
+import { parametersTextSchema } from "../models/model-parameters.schema";
 
 export const providerSchema = z.object({
-  adapterId: z.string(),
+  connectionType: z.enum(CreateProviderBodyConnectionType),
+  parameters: parametersTextSchema,
   name: z.string().trim().min(1, "请输入 Provider 名称").max(80, "最多 80 个字符"),
   baseUrl: z
     .string()
@@ -22,3 +25,4 @@ export const providerSchema = z.object({
 });
 
 export type ProviderFormValues = z.infer<typeof providerSchema>;
+export type ProviderFormFields = z.input<typeof providerSchema>;

@@ -27,10 +27,12 @@ import type {
   CreateProviderBody,
   DeleteModel200,
   DeleteProvider200,
+  FindModelMetadata200Item,
+  FindModelMetadataParams,
   GetUsage200,
   GetUsageParams,
   ListModels200Item,
-  ListProviderAdapters200Item,
+  ListProviderConnections200Item,
   ListProviderUpstreamModels200Item,
   ListProviders200Item,
   RevealProviderCredential200,
@@ -68,17 +70,24 @@ const withQueryKey = <T extends object, K>(query: T, queryKey: K): T & { queryKe
   return result;
 };
 
-export const getListProviderAdaptersUrl = () => {
+export const getFindModelMetadataUrl = (params: FindModelMetadataParams,) => {
+  const normalizedParams = new URLSearchParams();
 
+  Object.entries(params || {}).forEach(([key, value]) => {
 
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/admin/model-config/provider-adapters`
+  return stringifiedParams.length > 0 ? `/admin/model-config/model-metadata?${stringifiedParams}` : `/admin/model-config/model-metadata`
 }
 
-export const listProviderAdapters = async ( options?: Parameters<typeof apiFetch>[1]): Promise<ListProviderAdapters200Item[]> => {
+export const findModelMetadata = async (params: FindModelMetadataParams, options?: Parameters<typeof apiFetch>[1]): Promise<FindModelMetadata200Item[]> => {
 
-  return apiFetch<ListProviderAdapters200Item[]>(getListProviderAdaptersUrl(),
+  return apiFetch<FindModelMetadata200Item[]>(getFindModelMetadataUrl(params),
   {
     ...options,
     method: 'GET'
@@ -91,66 +100,160 @@ export const listProviderAdapters = async ( options?: Parameters<typeof apiFetch
 
 
 
-export const getListProviderAdaptersQueryKey = () => {
+export const getFindModelMetadataQueryKey = (params?: FindModelMetadataParams,) => {
     return [
-    `/admin/model-config/provider-adapters`
+    `/admin/model-config/model-metadata`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getListProviderAdaptersQueryOptions = <TData = Awaited<ReturnType<typeof listProviderAdapters>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderAdapters>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export const getFindModelMetadataQueryOptions = <TData = Awaited<ReturnType<typeof findModelMetadata>>, TError = ErrorType<void>>(params: FindModelMetadataParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof findModelMetadata>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getListProviderAdaptersQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getFindModelMetadataQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof listProviderAdapters>>> = ({ signal }) => listProviderAdapters({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof findModelMetadata>>> = ({ signal }) => findModelMetadata(params, { signal, ...requestOptions });
 
 
 
 
 
-   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listProviderAdapters>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof findModelMetadata>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
 }
 
-export type ListProviderAdaptersQueryResult = NonNullable<Awaited<ReturnType<typeof listProviderAdapters>>>
-export type ListProviderAdaptersQueryError = ErrorType<void>
+export type FindModelMetadataQueryResult = NonNullable<Awaited<ReturnType<typeof findModelMetadata>>>
+export type FindModelMetadataQueryError = ErrorType<void>
 
 
-export function useListProviderAdapters<TData = Awaited<ReturnType<typeof listProviderAdapters>>, TError = ErrorType<void>>(
-  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderAdapters>>, TError, TData>> & Pick<
+export function useFindModelMetadata<TData = Awaited<ReturnType<typeof findModelMetadata>>, TError = ErrorType<void>>(
+ params: FindModelMetadataParams, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof findModelMetadata>>, TError, TData>> & Pick<
         DefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listProviderAdapters>>,
+          Awaited<ReturnType<typeof findModelMetadata>>,
           TError,
-          Awaited<ReturnType<typeof listProviderAdapters>>
+          Awaited<ReturnType<typeof findModelMetadata>>
         > , 'initialData'
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useListProviderAdapters<TData = Awaited<ReturnType<typeof listProviderAdapters>>, TError = ErrorType<void>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderAdapters>>, TError, TData>> & Pick<
+export function useFindModelMetadata<TData = Awaited<ReturnType<typeof findModelMetadata>>, TError = ErrorType<void>>(
+ params: FindModelMetadataParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof findModelMetadata>>, TError, TData>> & Pick<
         UndefinedInitialDataOptions<
-          Awaited<ReturnType<typeof listProviderAdapters>>,
+          Awaited<ReturnType<typeof findModelMetadata>>,
           TError,
-          Awaited<ReturnType<typeof listProviderAdapters>>
+          Awaited<ReturnType<typeof findModelMetadata>>
         > , 'initialData'
       >, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
-export function useListProviderAdapters<TData = Awaited<ReturnType<typeof listProviderAdapters>>, TError = ErrorType<void>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderAdapters>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useFindModelMetadata<TData = Awaited<ReturnType<typeof findModelMetadata>>, TError = ErrorType<void>>(
+ params: FindModelMetadataParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof findModelMetadata>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
   ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
 
-export function useListProviderAdapters<TData = Awaited<ReturnType<typeof listProviderAdapters>>, TError = ErrorType<void>>(
-  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderAdapters>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+export function useFindModelMetadata<TData = Awaited<ReturnType<typeof findModelMetadata>>, TError = ErrorType<void>>(
+ params: FindModelMetadataParams, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof findModelMetadata>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
  , queryClient?: QueryClient
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
-  const queryOptions = getListProviderAdaptersQueryOptions(options)
+  const queryOptions = getFindModelMetadataQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getListProviderConnectionsUrl = () => {
+
+
+
+
+  return `/admin/model-config/provider-connections`
+}
+
+export const listProviderConnections = async ( options?: Parameters<typeof apiFetch>[1]): Promise<ListProviderConnections200Item[]> => {
+
+  return apiFetch<ListProviderConnections200Item[]>(getListProviderConnectionsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListProviderConnectionsQueryKey = () => {
+    return [
+    `/admin/model-config/provider-connections`
+    ] as const;
+    }
+
+
+export const getListProviderConnectionsQueryOptions = <TData = Awaited<ReturnType<typeof listProviderConnections>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderConnections>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListProviderConnectionsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listProviderConnections>>> = ({ signal }) => listProviderConnections({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listProviderConnections>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type ListProviderConnectionsQueryResult = NonNullable<Awaited<ReturnType<typeof listProviderConnections>>>
+export type ListProviderConnectionsQueryError = ErrorType<void>
+
+
+export function useListProviderConnections<TData = Awaited<ReturnType<typeof listProviderConnections>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderConnections>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProviderConnections>>,
+          TError,
+          Awaited<ReturnType<typeof listProviderConnections>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListProviderConnections<TData = Awaited<ReturnType<typeof listProviderConnections>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderConnections>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof listProviderConnections>>,
+          TError,
+          Awaited<ReturnType<typeof listProviderConnections>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useListProviderConnections<TData = Awaited<ReturnType<typeof listProviderConnections>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderConnections>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useListProviderConnections<TData = Awaited<ReturnType<typeof listProviderConnections>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof listProviderConnections>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getListProviderConnectionsQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

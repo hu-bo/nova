@@ -4,7 +4,6 @@ import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { requirePrincipal } from "../../shared/authorization.js";
 import { z } from "zod";
-import { providerCatalog } from "@nnova/harness/plugins/model-ai-sdk";
 import {
   createModelBodySchema,
   createProviderBodySchema,
@@ -14,28 +13,42 @@ import {
   providerCredentialSchema,
   providerIdParamsSchema,
   providerSchema,
-  providerAdapterDescriptorSchema,
   updateModelBodySchema,
   updateProviderBodySchema,
   upstreamModelSchema,
   usageReportSchema,
 } from "./model-config.schema.js";
 import type { ModelConfigService } from "./model-config.service.js";
+import { providerConnections, providerConnectionSchema } from "./provider-connections.js";
+import { ModelCatalog, modelMetadataQuerySchema, modelMetadataSchema } from "./model-catalog.js";
 
 const adminErrorResponses = errorResponses(400, 401, 403, 404, 409, 500, 503);
 
 export async function modelConfigRoutes(app: FastifyInstance, service: ModelConfigService): Promise<void> {
   const typed = app.withTypeProvider<ZodTypeProvider>();
+  const catalog = new ModelCatalog();
   typed.get(
-    "/provider-adapters",
+    "/model-metadata",
     {
       schema: {
-        operationId: "listProviderAdapters",
+        operationId: "findModelMetadata",
         tags: ["model-config"],
-        response: { 200: okEnvelope(providerAdapterDescriptorSchema.array()), ...adminErrorResponses },
+        querystring: modelMetadataQuerySchema,
+        response: { 200: okEnvelope(modelMetadataSchema.array()), ...adminErrorResponses },
       },
     },
-    async () => success(providerAdapterDescriptorSchema.array().parse(providerCatalog)),
+    async (request) => success(await catalog.find(request.query.modelId, request.query.providerId)),
+  );
+  typed.get(
+    "/provider-connections",
+    {
+      schema: {
+        operationId: "listProviderConnections",
+        tags: ["model-config"],
+        response: { 200: okEnvelope(providerConnectionSchema.array()), ...adminErrorResponses },
+      },
+    },
+    async () => success(providerConnections),
   );
   typed.get(
     "/usage",
@@ -121,7 +134,8 @@ export async function modelConfigRoutes(app: FastifyInstance, service: ModelConf
         response: { 200: okEnvelope(upstreamModelSchema.array()), ...adminErrorResponses },
       },
     },
-    async (request) => success(upstreamModelSchema.array().parse(await service.listUpstreamModels(request.params.providerId))),
+    async (request) =>
+      success(upstreamModelSchema.array().parse(await service.listUpstreamModels(request.params.providerId))),
   );
 
   typed.delete(

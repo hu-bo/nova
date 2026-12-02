@@ -1,3 +1,11 @@
+import {
+  mergeModelParameters,
+  modelParametersSchema,
+} from '@nova/agent-ui-contracts/model-provider';
+import {
+  legacyConnectionType,
+  legacyModelConfiguration,
+} from '@nova/agent-ui-contracts/provider-templates';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import {
   createUserModelProfile,
@@ -14,7 +22,7 @@ import {
   type ModelProfile,
   type ModelSettingsValue,
 } from './model-context';
-import type { ModelProfileForm } from './schemas';
+import { modelProfileSchema, type ModelProfileForm } from './schemas';
 
 export function ModelSettingsProvider({ children }: { children: ReactNode }) {
   const { identity } = useIdentity();
@@ -25,21 +33,28 @@ export function ModelSettingsProvider({ children }: { children: ReactNode }) {
   const serverProfiles = useMemo<ModelProfile[]>(
     () =>
       (config.data?.models ?? []).map((model) => ({
+        ...modelProfileSchema.parse({
+          providerName: model.providerName,
+          provider: model.provider,
+          connectionType: model.connectionType,
+          parameters: model.parameters,
+          providerParameters: model.providerParameters,
+          variants: model.variants,
+          endpoint: model.endpoint ?? 'https://server-managed.invalid',
+          model: model.name,
+          credential: '',
+          contextWindow: model.contextWindow,
+          maxOutput: model.maxOutput,
+          reasoningFormat: model.reasoningFormat,
+          thinkingLevels: model.thinkingLevels,
+          parallelToolCalls: model.parallelToolCalls,
+          supportsImages: model.supportsImages,
+          supportsTools: model.supportsTools,
+        }),
         id: 'server:' + model.id,
         source: 'server',
         serverModelId: model.id,
         editable: model.editable,
-        providerName: model.providerName,
-        provider: model.provider,
-        endpoint: model.endpoint ?? 'https://server-managed.invalid',
-        model: model.name,
-        credential: '',
-        contextWindow: model.contextWindow,
-        maxOutput: model.maxOutput,
-        reasoningFormat: model.reasoningFormat,
-        thinkingLevels: model.thinkingLevels,
-        parallelToolCalls: model.parallelToolCalls,
-        supportsImages: model.supportsImages,
       })),
     [config.data],
   );
@@ -56,7 +71,42 @@ export function ModelSettingsProvider({ children }: { children: ReactNode }) {
     async (profile: ModelProfileForm, id?: string) => {
       setSaving(true);
       try {
-        const { credential, ...fields } = profile;
+        const {
+          credential,
+          connectionType,
+          parameters,
+          providerParameters,
+          variants,
+          reasoningFormat: _reasoningFormat,
+          thinkingLevels: _thinkingLevels,
+          ...base
+        } = profile;
+        const legacy = legacyModelConfiguration({ ...profile, protocol: profile.provider });
+        const concreteVariants = variants ?? legacy.variants;
+        const concreteParameters =
+          variants == null
+            ? mergeModelParameters(legacy.parameters, modelParametersSchema.parse(parameters ?? {}))
+            : (parameters ?? {});
+        const fields = {
+          ...base,
+          connectionType:
+            connectionType ?? legacyConnectionType({ ...profile, protocol: profile.provider }),
+          parameters: {
+            options: concreteParameters.options ?? {},
+            body: concreteParameters.body ?? {},
+            headers: concreteParameters.headers ?? {},
+          },
+          ...(providerParameters ? { providerParameters } : {}),
+          variants: concreteVariants.map(({ id, label, parameters }) => ({
+            id,
+            ...(label ? { label } : {}),
+            parameters: {
+              options: parameters.options ?? {},
+              body: parameters.body ?? {},
+              headers: parameters.headers ?? {},
+            },
+          })),
+        };
         const result = id?.startsWith('server:')
           ? await updateUserModelProfile(id.slice(7), {
               ...fields,

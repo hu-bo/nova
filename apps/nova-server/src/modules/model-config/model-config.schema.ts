@@ -1,19 +1,16 @@
 import { z } from "zod";
 import { conversationIdSchema, runIdSchema } from "@nova/agent-ui-contracts";
-import { providerCatalog, providerIds } from "@nnova/harness/plugins/model-ai-sdk";
+import {
+  connectionTypeSchema,
+  modelParametersSchema,
+  modelVariantsSchema,
+  variantIdSchema,
+} from "@nova/model-provider";
+export { connectionTypeSchema, modelParametersSchema, modelVariantsSchema };
 
-export const providerProtocolSchema = z.enum(["openai", "anthropic"]);
-export const thinkingLevelSchema = z.enum(["off", "low", "medium", "high", "max"]);
-export const reasoningFormatSchema = z.enum(["none", "openai", "anthropic", "deepseek", "minimax", "qwen"]);
-export const providerAdapterSchema = z.enum(providerIds);
-export const providerAdapterDescriptorSchema = z.object({
-  id: providerAdapterSchema,
-  label: z.string(),
-  defaultBaseURL: z.string().url(),
-  protocol: providerProtocolSchema,
-  reasoningFormat: reasoningFormatSchema,
-  thinkingLevels: z.array(thinkingLevelSchema),
-});
+export const providerProtocolSchema = z.enum(["openai", "anthropic", "gemini"]);
+export const thinkingLevelSchema = variantIdSchema;
+export const reasoningFormatSchema = z.string().min(1).max(64);
 export const inputModalitySchema = z.enum(["text", "image"]);
 const priceSchema = z
   .string()
@@ -32,34 +29,18 @@ const baseUrlSchema = z
 
 export const createProviderBodySchema = z
   .object({
-    adapterId: providerAdapterSchema.optional(),
-    protocol: providerProtocolSchema.optional(),
+    connectionType: connectionTypeSchema,
+    parameters: modelParametersSchema.optional(),
     name: z.string().trim().min(1).max(80),
     baseUrl: baseUrlSchema,
     credential: z.string().trim().min(1).max(4096),
     enabled: z.boolean().default(false),
     isPublic: z.boolean().default(false),
   })
-  .strict()
-  .refine((input) => input.adapterId !== undefined || input.protocol !== undefined, "Choose a provider adapter")
-  .refine(
-    (input) =>
-      !input.adapterId ||
-      !input.protocol ||
-      providerCatalog.find((item) => item.id === input.adapterId)?.protocol === input.protocol,
-    "Protocol does not match the provider adapter",
-  );
-
-export const updateProviderBodySchema = z
-  .object({
-    adapterId: providerAdapterSchema.optional(),
-    protocol: providerProtocolSchema.optional(),
-    name: z.string().trim().min(1).max(80).optional(),
-    baseUrl: baseUrlSchema.optional(),
-    credential: z.string().max(4096).optional(),
-    enabled: z.boolean().optional(),
-    isPublic: z.boolean().optional(),
-  })
+  .strict();
+export const updateProviderBodySchema = createProviderBodySchema
+  .partial()
+  .extend({ credential: z.string().max(4096).optional() })
   .strict()
   .refine((body) => Object.keys(body).length > 0, "At least one field must be supplied");
 
@@ -70,9 +51,10 @@ const modelPropertiesSchema = z
     upstreamName: z.string().trim().min(1).max(150),
     contextWindow: z.number().int().positive().max(10_000_000),
     maxOutput: z.number().int().positive().max(10_000_000),
-    thinkingLevels: z.array(thinkingLevelSchema).max(5).default([]),
+    variants: modelVariantsSchema.optional(),
+    parameters: modelParametersSchema.optional(),
+    supportsTools: z.boolean().default(true),
     parallelToolCalls: z.boolean().default(true),
-    reasoningFormat: reasoningFormatSchema.optional(),
     inputModalities: z.array(inputModalitySchema).min(1).max(2).default(["text"]),
     enabled: z.boolean().default(false),
     priceIn: priceSchema.default("0"),
@@ -87,27 +69,6 @@ export const modelConfigurationSchema = modelPropertiesSchema.superRefine((model
   }
   if (!model.inputModalities.includes("text")) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["inputModalities"], message: "Text input is required" });
-  }
-  if (new Set(model.thinkingLevels).size !== model.thinkingLevels.length) {
-    context.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["thinkingLevels"],
-      message: "Thinking levels cannot repeat",
-    });
-  }
-  if (model.reasoningFormat === "none" && model.thinkingLevels.length > 0) {
-    context.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["thinkingLevels"],
-      message: "Levels require a reasoning format",
-    });
-  }
-  if (model.reasoningFormat && model.reasoningFormat !== "none" && model.thinkingLevels.length === 0) {
-    context.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ["thinkingLevels"],
-      message: "Choose at least one thinking level",
-    });
   }
 });
 
@@ -144,7 +105,9 @@ export const upstreamModelSchema = z.object({
 
 export const providerSchema = z.object({
   id: z.string().uuid(),
-  adapterId: providerAdapterSchema.nullable(),
+  adapterId: z.string().nullable(),
+  connectionType: connectionTypeSchema.nullable(),
+  parameters: modelParametersSchema,
   protocol: providerProtocolSchema,
   name: z.string(),
   baseUrl: z.string().url(),
@@ -167,6 +130,9 @@ export const modelSchema = z.object({
   thinkingLevels: z.array(thinkingLevelSchema),
   parallelToolCalls: z.boolean(),
   reasoningFormat: reasoningFormatSchema,
+  parameters: modelParametersSchema,
+  variants: modelVariantsSchema.nullable(),
+  supportsTools: z.boolean(),
   inputModalities: z.array(inputModalitySchema),
   enabled: z.boolean(),
   priceIn: z.string(),

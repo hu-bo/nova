@@ -1,11 +1,22 @@
-import { boolean, check, index, integer, jsonb, numeric, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
-import type { ReasoningEffort } from "@nnova/harness";
-import type { ReasoningFormat } from "@nnova/harness/plugins/model-ai-sdk";
+import {
+  boolean,
+  check,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import type { ModelParameters, ModelVariant } from "@nova/model-provider";
 import { sql } from "drizzle-orm";
 import type { modelProviders } from "./model-provider.table.js";
 
-export type ThinkingLevel = ReasoningEffort;
-export type { ReasoningFormat };
+export type ThinkingLevel = string;
+export type ReasoningFormat = string;
 export type InputModality = "text" | "image";
 
 /** Model catalog entries are soft-deleted so public names remain reserved. */
@@ -23,6 +34,10 @@ export const modelConfigs = pgTable(
     thinkingLevels: jsonb("thinking_levels").$type<ThinkingLevel[]>().default([]).notNull(),
     parallelToolCalls: boolean("parallel_tool_calls").default(true).notNull(),
     reasoningFormat: text("reasoning_format").$type<ReasoningFormat>().default("none").notNull(),
+    parameters: jsonb("parameters").$type<ModelParameters>().default({}).notNull(),
+    /** Null denotes a legacy model awaiting conversion; [] explicitly has no variants. */
+    variants: jsonb("variants").$type<ModelVariant[]>(),
+    supportsTools: boolean("supports_tools").default(true).notNull(),
     supportsImages: boolean("supports_images").default(false).notNull(),
     enabled: boolean("enabled").default(false).notNull(),
     priceIn: numeric("price_in", { precision: 20, scale: 8 }).default("0").notNull(),

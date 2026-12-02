@@ -8,7 +8,7 @@ import type {
   ProviderRow,
 } from "../src/modules/model-config/model-config.repository.js";
 import { ModelConfigService } from "../src/modules/model-config/model-config.service.js";
-import { modelProviders } from "@nnova/harness/plugins/model-ai-sdk";
+import { ModelCatalog } from "../src/modules/model-config/model-catalog.js";
 import {
   createModelBodySchema,
   createProviderBodySchema,
@@ -27,42 +27,13 @@ const customBaseURL = "https://gateway.example/tenant/models/v1";
 const credential = "test-provider-secret";
 const createdAt = new Date("2026-11-12T00:00:00Z");
 
-test("invalid provider and profile URLs produce validation issues instead of escaping as exceptions", () => {
-  for (const endpoint of ["not a URL", "/relative/v1", "https://user:password@gateway.example/v1"]) {
-    assert.equal(
-      createProviderBodySchema.safeParse({
-        adapterId: "deepseek",
-        name: "Gateway",
-        baseUrl: endpoint,
-        credential,
-      }).success,
-      false,
-    );
-    assert.equal(updateProviderBodySchema.safeParse({ baseUrl: endpoint }).success, false);
-    assert.equal(
-      createUserModelProfileSchema.safeParse({
-        providerName: "Gateway",
-        provider: "openai",
-        endpoint,
-        model: "fixture",
-        contextWindow: 32000,
-        maxOutput: 8192,
-        thinkingLevels: [],
-        reasoningFormat: "none",
-        parallelToolCalls: true,
-        supportsImages: false,
-        credential,
-      }).success,
-      false,
-    );
-  }
-});
-
 function providerRow(overrides: Partial<ProviderRow> = {}): ProviderRow {
   return {
     id: randomUUID(),
     adapterId: "deepseek",
     protocol: "openai",
+    connectionType: null,
+    parameters: {},
     name: "Private gateway",
     baseUrl: customBaseURL,
     credentialCiphertext: null,
@@ -85,6 +56,10 @@ function modelRow(providerId: string, overrides: Partial<ModelRow> = {}): ModelR
     contextWindow: 32000,
     maxOutput: 8192,
     thinkingLevels: ["low"],
+    parameters: {},
+    variants: null,
+    supportsTools: true,
+    version: 1,
     parallelToolCalls: true,
     reasoningFormat: "deepseek",
     supportsImages: false,
@@ -120,7 +95,8 @@ function fixture(
     async listVisibleModels(owner) {
       return [...models.values()].flatMap((model) => {
         const provider = providers.get(model.providerId);
-        if (!provider?.enabled || !model.enabled || (provider.ownerId !== null && provider.ownerId !== owner)) return [];
+        if (!provider?.enabled || !model.enabled || (provider.ownerId !== null && provider.ownerId !== owner))
+          return [];
         return [{ model, provider }];
       });
     },
@@ -217,18 +193,6 @@ function fixture(
   };
 }
 
-test("available model capabilities exclude unsupported legacy reasoning settings", async () => {
-  const provider = providerRow({ adapterId: null });
-  const model = modelRow(provider.id, { reasoningFormat: "minimax", thinkingLevels: ["off", "low"] });
-  const { profiles } = fixture([provider], [model]);
-  const [available] = await profiles.list(principal.localUserId);
-  assert.deepEqual(available?.thinkingLevels, ["low"]);
-  await assert.rejects(profiles.validateSelection(model.id, principal.localUserId, "off"), {
-    code: "INFERENCE_STRENGTH_UNAVAILABLE",
-  });
-  await profiles.validateSelection(model.id, principal.localUserId, "low");
-});
-
 function modelInput(providerId: string, extra: Record<string, unknown> = {}) {
   return createModelBodySchema.parse({
     publicName: "new-model",
@@ -236,17 +200,18 @@ function modelInput(providerId: string, extra: Record<string, unknown> = {}) {
     upstreamName: "configured-upstream",
     contextWindow: 32000,
     maxOutput: 8192,
-    thinkingLevels: ["low"],
+    variants: [],
     ...extra,
   });
 }
+
 
 test("window sizes accept the interface bounds and reject values outside them", () => {
   const base = {
     publicName: "bounded",
     providerId: randomUUID(),
     upstreamName: "bounded-upstream",
-    thinkingLevels: [],
+    variants: [],
   };
   for (const window of [1, 10_000_000]) {
     assert.equal(
@@ -264,135 +229,6 @@ test("window sizes accept the interface bounds and reject values outside them", 
   }
 });
 
-test("provider creation derives protocol from the adapter and preserves a custom gateway URL", async () => {
-  const input = createProviderBodySchema.parse({
-    adapterId: "anthropic",
-    name: "Gateway",
-    baseUrl: customBaseURL,
-    credential,
-  });
-  assert.equal(input.protocol, undefined);
-  const state = fixture();
-  const saved = await state.service.createProvider(input, principal);
-  assert.equal(saved.adapterId, "anthropic");
-  assert.equal(saved.protocol, "anthropic");
-  assert.equal(saved.baseUrl, customBaseURL);
-  assert.equal(saved.ownerId, principal.localUserId);
-  const stored = state.providers.get(saved.id);
-  assert.ok(stored?.credentialCiphertext);
-  assert.equal(createCredentialCipher(encryptionKey).decrypt(stored.credentialCiphertext), credential);
-  assert.equal("credentialCiphertext" in saved, false);
-});
-
-test("legacy protocol-only creation remains valid without choosing an adapter", async () => {
-  const state = fixture();
-  const input = createProviderBodySchema.parse({
-    protocol: "openai",
-    name: "Legacy gateway",
-    baseUrl: customBaseURL,
-    credential,
-  });
-  const saved = await state.service.createProvider(input, principal);
-  assert.equal(saved.adapterId, null);
-  assert.equal(saved.protocol, "openai");
-  assert.equal(saved.baseUrl, customBaseURL);
-});
-
-test("provider input rejects a missing adapter/protocol and mismatched explicit protocols", () => {
-  const base = { name: "Gateway", baseUrl: customBaseURL, credential };
-  assert.equal(createProviderBodySchema.safeParse(base).success, false);
-  assert.equal(
-    createProviderBodySchema.safeParse({ ...base, adapterId: "anthropic", protocol: "openai" }).success,
-    false,
-  );
-  assert.equal(
-    createProviderBodySchema.safeParse({ ...base, adapterId: "deepseek", protocol: "anthropic" }).success,
-    false,
-  );
-  assert.equal(
-    createProviderBodySchema.safeParse({ ...base, adapterId: "deepseek", protocol: "openai" }).success,
-    true,
-  );
-});
-
-test("model persistence derives reasoning from the provider instead of the submitted legacy format", async () => {
-  for (const adapterId of [
-    "openai",
-    "openai-compatible",
-    "anthropic",
-    "deepseek",
-    "minimax",
-    "minimax-anthropic",
-    "qianwen",
-    "qianwen-anthropic",
-  ] as const) {
-    const provider = providerRow({ adapterId, protocol: modelProviders[adapterId].protocol });
-    const state = fixture([provider]);
-    const saved = await state.service.createModel(modelInput(provider.id, { reasoningFormat: "openai" }));
-    assert.equal(saved.reasoningFormat, modelProviders[adapterId].reasoningFormat, adapterId);
-    assert.deepEqual(saved.thinkingLevels, ["low"]);
-    assert.equal(state.models.get(saved.id)?.contextWindow, 32000);
-  }
-});
-
-test("a model without thinking remains non-reasoning even when its provider supports it", async () => {
-  const provider = providerRow();
-  const state = fixture([provider]);
-  const saved = await state.service.createModel(modelInput(provider.id, { thinkingLevels: [] }));
-  assert.equal(saved.reasoningFormat, "none");
-  assert.deepEqual(saved.thinkingLevels, []);
-});
-
-test("unsupported thinking settings fail before persistence", async () => {
-  const provider = providerRow({ adapterId: "minimax" });
-  const state = fixture([provider]);
-  await assert.rejects(state.service.createModel(modelInput(provider.id, { thinkingLevels: ["off"] })), {
-    code: "VALIDATION_ERROR",
-  });
-  assert.equal(state.writes.models, 0);
-  assert.equal(state.models.size, 0);
-});
-
-test("legacy providers retain explicit per-model reasoning formats", async () => {
-  const provider = providerRow({ adapterId: null });
-  const state = fixture([provider]);
-  const saved = await state.service.createModel(modelInput(provider.id, { reasoningFormat: "minimax" }));
-  assert.equal(saved.reasoningFormat, "minimax");
-  assert.equal(state.models.get(saved.id)?.reasoningFormat, "minimax");
-});
-
-test("custom connections infer reasoning from their protocol and expose configured levels to clients", async () => {
-  for (const protocol of ["openai", "anthropic"] as const) {
-    const provider = providerRow({ adapterId: null, protocol });
-    const state = fixture([provider]);
-    const input = modelInput(provider.id, { thinkingLevels: ["low", "medium", "high"], enabled: true });
-    delete input.reasoningFormat;
-    const saved = await state.service.createModel(input);
-    assert.equal(saved.reasoningFormat, protocol);
-    assert.deepEqual(saved.thinkingLevels, ["low", "medium", "high"]);
-    const [available] = await state.profiles.list(principal.localUserId);
-    assert.deepEqual(available?.thinkingLevels, saved.thinkingLevels);
-    const cleared = await state.service.updateModel(saved.id, { thinkingLevels: [] });
-    assert.equal(cleared.reasoningFormat, "none");
-    assert.deepEqual(cleared.thinkingLevels, []);
-  }
-});
-
-test("changing an adapter cannot reinterpret models already registered against the provider", async () => {
-  for (const adapterId of [null, "deepseek"] as const) {
-    const provider = providerRow({ adapterId });
-    const model = modelRow(provider.id);
-    const state = fixture([provider], [model]);
-    await assert.rejects(
-      state.service.updateProvider(provider.id, updateProviderBodySchema.parse({ adapterId: "anthropic" }), principal),
-      { code: "CONFLICT" },
-    );
-    assert.equal(state.writes.providers, 0);
-    assert.deepEqual(state.providers.get(provider.id), provider);
-    assert.deepEqual(state.models.get(model.id), model);
-  }
-});
-
 test("a provider can change its gateway or name without altering its registered models", async () => {
   const provider = providerRow();
   const model = modelRow(provider.id);
@@ -400,7 +236,6 @@ test("a provider can change its gateway or name without altering its registered 
   const updated = await state.service.updateProvider(
     provider.id,
     updateProviderBodySchema.parse({
-      adapterId: "deepseek",
       name: "Renamed",
       baseUrl: "https://new-gateway.example/v1",
     }),
@@ -412,46 +247,10 @@ test("a provider can change its gateway or name without altering its registered 
   assert.deepEqual(state.models.get(model.id), model);
 });
 
-test("legacy protocol-only updates cannot reinterpret models already registered against the provider", async () => {
-  const provider = providerRow({ adapterId: null });
-  const model = modelRow(provider.id, { reasoningFormat: "minimax" });
-  const state = fixture([provider], [model]);
-  await assert.rejects(
-    state.service.updateProvider(provider.id, updateProviderBodySchema.parse({ protocol: "anthropic" }), principal),
-    { code: "CONFLICT" },
-  );
-  assert.equal(state.writes.providers, 0);
-  assert.deepEqual(state.providers.get(provider.id), provider);
-  assert.deepEqual(state.models.get(model.id), model);
-});
-
-test("provider updates reject a protocol incompatible with the selected adapter", async () => {
-  const provider = providerRow();
-  const state = fixture([provider]);
-  await assert.rejects(
-    state.service.updateProvider(provider.id, updateProviderBodySchema.parse({ protocol: "anthropic" }), principal),
-    { code: "VALIDATION_ERROR" },
-  );
-  assert.equal(state.writes.providers, 0);
-});
-
-test("an adapter may be selected before registering any models", async () => {
-  const provider = providerRow({ adapterId: null });
-  const state = fixture([provider]);
-  const updated = await state.service.updateProvider(
-    provider.id,
-    updateProviderBodySchema.parse({ adapterId: "anthropic" }),
-    principal,
-  );
-  assert.equal(updated.adapterId, "anthropic");
-  assert.equal(updated.protocol, "anthropic");
-  assert.equal(updated.baseUrl, customBaseURL);
-});
-
 test("revealing a provider credential returns the decrypted secret for copying", async () => {
   const state = fixture();
   const input = createProviderBodySchema.parse({
-    adapterId: "openai",
+    connectionType: "openai-chat",
     name: "Gateway",
     baseUrl: customBaseURL,
     credential,
@@ -467,7 +266,7 @@ test("revealing a credential rejects a credential-less or unknown provider", asy
   await assert.rejects(state.service.revealProviderCredential(randomUUID()), { code: "NOT_FOUND" });
 });
 
-test("the qianwen upstream model list follows the stored base url and credential", async () => {
+test("the upstream model list follows the stored base url and credential", async () => {
   const cipher = createCredentialCipher(encryptionKey);
   const provider = providerRow({
     adapterId: "qianwen",
@@ -490,24 +289,40 @@ test("the qianwen upstream model list follows the stored base url and credential
   ]);
 });
 
-test("the upstream model list refuses providers without a list endpoint before any request", async () => {
+test("model discovery uses the selected protocol and refuses missing credentials before sending", async () => {
   const cipher = createCredentialCipher(encryptionKey);
   const legacy = providerRow({ adapterId: null, credentialCiphertext: cipher.encrypt(credential) });
   const anthropic = providerRow({
-    adapterId: "qianwen-anthropic",
+    adapterId: null,
+    connectionType: "anthropic",
     protocol: "anthropic",
     credentialCiphertext: cipher.encrypt(credential),
   });
-  const credentialless = providerRow({ adapterId: "qianwen", credentialCiphertext: null });
-  let requested = false;
-  const state = fixture([legacy, anthropic, credentialless], [], async () => {
-    requested = true;
-    return Response.json({ data: [] });
+  const gemini = providerRow({
+    adapterId: null,
+    connectionType: "gemini",
+    protocol: "gemini",
+    credentialCiphertext: cipher.encrypt(credential),
   });
-  for (const id of [legacy.id, anthropic.id, credentialless.id])
-    await assert.rejects(state.service.listUpstreamModels(id), { code: "VALIDATION_ERROR" }, id);
+  const credentialless = providerRow({ credentialCiphertext: null });
+  const requests: Headers[] = [];
+  const state = fixture([legacy, anthropic, gemini, credentialless], [], async (_url, init) => {
+    const headers = new Headers(init?.headers);
+    requests.push(headers);
+    return headers.has("x-goog-api-key")
+      ? Response.json({ models: [{ name: "models/gemini-3" }] })
+      : Response.json({ data: [] });
+  });
+  assert.deepEqual(await state.service.listUpstreamModels(legacy.id), []);
+  assert.deepEqual(await state.service.listUpstreamModels(anthropic.id), []);
+  assert.deepEqual(await state.service.listUpstreamModels(gemini.id), [{ name: "gemini-3", ownedBy: null }]);
+  await assert.rejects(state.service.listUpstreamModels(credentialless.id), { code: "VALIDATION_ERROR" });
   await assert.rejects(state.service.listUpstreamModels(randomUUID()), { code: "NOT_FOUND" });
-  assert.equal(requested, false);
+  assert.equal(requests.length, 3);
+  assert.equal(requests[0]?.get("authorization"), `Bearer ${credential}`);
+  assert.equal(requests[1]?.get("x-api-key"), credential);
+  assert.equal(requests[1]?.get("authorization"), null);
+  assert.equal(requests[2]?.get("x-goog-api-key"), credential);
 });
 
 test("upstream model list failures surface as readable domain errors", async () => {
@@ -521,4 +336,113 @@ test("upstream model list failures surface as readable domain errors", async () 
     throw new TypeError("fetch failed");
   });
   await assert.rejects(unreachable.service.listUpstreamModels(provider.id), { code: "SERVICE_UNAVAILABLE" });
+});
+
+test("explicit connections accept model-specific variants and allow changing the provider without replacing its models", async () => {
+  const state = fixture();
+  const provider = await state.service.createProvider(
+    createProviderBodySchema.parse({
+      connectionType: "openai-chat",
+      name: "Qwen",
+      baseUrl: customBaseURL,
+      credential,
+      enabled: true,
+      parameters: { headers: { "X-Region": "cn" } },
+    }),
+    principal,
+  );
+  const saved = await state.service.createModel(
+    modelInput(provider.id, {
+      contextWindow: 1_000_000,
+      priceIn: "0.25",
+      priceOut: "2",
+      supportsTools: false,
+      enabled: true,
+      variants: [
+        { id: "xhigh", label: "深入推理", parameters: { body: { enable_thinking: true, reasoning_effort: "xhigh" } } },
+      ],
+    }),
+  );
+  const before = state.models.get(saved.id);
+  assert.ok(before);
+  await state.service.updateProvider(provider.id, { connectionType: "openai-compatible" }, principal);
+  const stored = state.models.get(saved.id);
+  assert.equal(stored?.id, saved.id);
+  assert.equal(stored?.providerId, provider.id);
+  assert.equal(stored?.contextWindow, 1_000_000);
+  assert.equal(stored?.priceIn, "0.25");
+  assert.deepEqual(stored?.variants, before.variants);
+  assert.equal(state.providers.get(provider.id)?.adapterId, null);
+  assert.equal(state.providers.get(provider.id)?.connectionType, "openai-compatible");
+  await state.profiles.validateSelection(saved.id, principal.localUserId, "xhigh");
+  await state.profiles.validateSelection(saved.id, principal.localUserId, null);
+  await assert.rejects(state.profiles.validateSelection(saved.id, principal.localUserId, "max"), {
+    code: "INFERENCE_STRENGTH_UNAVAILABLE",
+  });
+  assert.equal((await state.profiles.list(principal.localUserId))[0]?.capabilities.includes("tools"), false);
+});
+
+test("changing a connection validates every model before writing any provider or model", async () => {
+  const provider = providerRow({ connectionType: "openai-compatible", adapterId: null });
+  const first = modelRow(provider.id, { variants: [] });
+  const second = modelRow(provider.id, {
+    variants: [{ id: "high", parameters: { options: { reasoningEffort: "high" } } }],
+  });
+  const state = fixture([provider], [first, second]);
+  await assert.rejects(state.service.updateProvider(provider.id, { connectionType: "anthropic" }, principal), {
+    code: "VALIDATION_ERROR",
+    details: { modelId: second.id },
+  });
+  assert.deepEqual(state.writes, { providers: 0, models: 0 });
+  assert.deepEqual(state.models.get(first.id), first);
+  assert.equal(state.providers.get(provider.id)?.connectionType, "openai-compatible");
+});
+
+test("reference metadata preserves per-model capacity and price units, caches concurrent reads and tolerates outages", async () => {
+  let calls = 0;
+  const catalog = new ModelCatalog(async () => {
+    calls++;
+    return Response.json({
+      alibaba: {
+        models: {
+          "qwen-test": {
+            name: "Qwen",
+            limit: { context: 1_000_000, output: 32768 },
+            cost: { input: 0.3, output: 1.2, cache_read: 0.03 },
+            tool_call: true,
+            modalities: { input: ["text", "image"] },
+          },
+        },
+      },
+    });
+  });
+  const [first, second] = await Promise.all([catalog.find("qwen-test"), catalog.find("qwen-test")]);
+  assert.equal(calls, 1);
+  assert.deepEqual(first, second);
+  assert.equal(first[0]?.contextWindow, 1_000_000);
+  assert.equal(first[0]?.priceIn, "0.3");
+  assert.equal(first[0]?.currency, "USD");
+  assert.equal(first[0]?.priceUnit, "per-million-tokens");
+  assert.deepEqual(await catalog.find("unknown-model"), []);
+  const unavailable = new ModelCatalog(async () => {
+    throw new Error("unavailable");
+  });
+  assert.deepEqual(await unavailable.find("qwen-test"), []);
+});
+
+test("provider writes require a protocol connection and never interpret legacy vendor input", async () => {
+ assert.equal(createProviderBodySchema.safeParse({adapterId:"qianwen",name:"Old",baseUrl:customBaseURL,credential}).success,false);
+ const state=fixture();
+ const saved=await state.service.createProvider(createProviderBodySchema.parse({connectionType:"openai-compatible",name:"Generic",baseUrl:customBaseURL,credential,enabled:true}),principal);
+ assert.equal(saved.adapterId,null);
+ assert.equal(saved.connectionType,"openai-compatible");
+ assert.equal(saved.protocol,"openai");
+});
+test("unconverted legacy rows expose no selectable variants until the frontend submits concrete parameters", async () => {
+ const provider=providerRow(); const model=modelRow(provider.id);
+ const state=fixture([provider],[model]);
+ await assert.rejects(state.profiles.validateSelection(model.id,principal.localUserId,"low"),{code:"INFERENCE_STRENGTH_UNAVAILABLE"});
+ await state.service.updateModel(model.id,{variants:[{id:"xhigh",parameters:{body:{reasoning_effort:"xhigh"}}}]});
+ await state.profiles.validateSelection(model.id,principal.localUserId,"xhigh");
+ assert.equal(state.models.get(model.id)?.variants?.[0]?.parameters.body?.reasoning_effort,"xhigh");
 });

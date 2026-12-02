@@ -1,5 +1,7 @@
 import type { ServiceTransaction } from "../../shared/scope.js";
-import { modelProviders, type ModelProviderDefinition } from "@nnova/harness/plugins/model-ai-sdk";
+import { z } from "zod";
+import { incompatibleParameters, mergeModelParameters } from "@nova/model-provider";
+import { connectionProtocol, effectiveModelConnection, validateModelConnection } from "./model-connection.js";
 import type { ModelConfigRepository } from "./model-config.repository.js";
 import { DomainError } from "../../shared/domain-error.js";
 import type { Principal } from "../identity/index.js";
@@ -44,24 +46,28 @@ export class ModelConfigService {
     return { credential: this.credentialCipher.decrypt(provider.credentialCiphertext) };
   }
 
-  /**
-   * 从千问 OpenAI 兼容入口拉取上游模型列表（GET {baseUrl}/models，即 client.models.list）。
-   * Anthropic 入口（qianwen-anthropic）不提供列表端点，故仅允许 qianwen adapter。
-   */
+  /** Query model discovery when supported; configuration remains editable when an upstream has no list endpoint. */
   async listUpstreamModels(id: string) {
     const provider = await this.repository.findProvider(id);
     if (!provider) throw new DomainError("NOT_FOUND", "Provider not found");
-    if (provider.adapterId !== "qianwen")
-      throw new DomainError("VALIDATION_ERROR", "Only the Qianwen (OpenAI) provider exposes a model list endpoint");
     if (!provider.credentialCiphertext)
       throw new DomainError("VALIDATION_ERROR", "A stored credential is required to pull the model list");
     const credential = this.credentialCipher.decrypt(provider.credentialCiphertext);
-    const url = provider.baseUrl.replace(/\/$/, "") + "/models";
+    let baseUrl = provider.baseUrl.replace(/\/$/, "");
+    if ((provider.connectionType === "anthropic" || provider.protocol === "anthropic") && !baseUrl.endsWith("/v1"))
+      baseUrl += "/v1";
+    const url = baseUrl + "/models";
+    const headers: Record<string, string> = { accept: "application/json" };
+    if (provider.connectionType === "anthropic" || provider.protocol === "anthropic") {
+      headers["x-api-key"] = credential;
+      headers["anthropic-version"] = "2023-06-01";
+    } else if (provider.connectionType === "gemini") headers["x-goog-api-key"] = credential;
+    else headers.authorization = `Bearer ${credential}`;
     let response: Response;
     try {
       response = await this.upstreamFetch(url, {
         method: "GET",
-        headers: { authorization: `Bearer ${credential}`, accept: "application/json" },
+        headers,
         signal: AbortSignal.timeout(15_000),
         redirect: "error",
       });
@@ -77,8 +83,13 @@ export class ModelConfigService {
     const text = await response.text().catch(() => {
       throw new DomainError("SERVICE_UNAVAILABLE", "The provider model list response could not be read");
     });
-    if (text.length > 2_000_000) throw new DomainError("SERVICE_UNAVAILABLE", "The provider model list response is too large");
-    const parsed = upstreamModelsResponseSchema.safeParse(parseJson(text));
+    if (text.length > 2_000_000)
+      throw new DomainError("SERVICE_UNAVAILABLE", "The provider model list response is too large");
+    const payload = parseJson(text);
+    const gemini = z.object({ models: z.array(z.object({ name: z.string() })) }).safeParse(payload);
+    if (provider.connectionType === "gemini" && gemini.success)
+      return gemini.data.models.map((model) => ({ name: model.name.replace(/^models\//u, ""), ownedBy: null }));
+    const parsed = upstreamModelsResponseSchema.safeParse(payload);
     if (!parsed.success) throw new DomainError("SERVICE_UNAVAILABLE", "The provider model list response is malformed");
     return parsed.data.data.map((entry) => ({ name: entry.id, ownedBy: entry.owned_by ?? null }));
   }
@@ -124,12 +135,14 @@ export class ModelConfigService {
   }
 
   async createProvider(input: CreateProviderInput, principal: Principal) {
-    const adapter = input.adapterId ? modelProviders[input.adapterId] : undefined;
-    const protocol = adapter?.protocol ?? input.protocol;
-    if (!protocol) throw new DomainError("VALIDATION_ERROR", "Choose a provider adapter");
+    const protocol = connectionProtocol(input.connectionType);
+    if (incompatibleParameters(input.connectionType, input.parameters ?? {}))
+      throw new DomainError("VALIDATION_ERROR", "Provider parameters do not match the connection type");
     const provider = await this.repository.createProvider({
       protocol,
-      adapterId: input.adapterId ?? null,
+      adapterId: null,
+      connectionType: input.connectionType,
+      parameters: input.parameters ?? {},
       name: input.name,
       baseUrl: input.baseUrl,
       credentialCiphertext: this.credentialCipher.encrypt(input.credential),
@@ -145,19 +158,37 @@ export class ModelConfigService {
       const current = await repository.lockProvider(id);
       if (!current) throw new DomainError("NOT_FOUND", "Provider not found");
       const patch: Parameters<ModelConfigRepository["updateProvider"]>[1] = {};
-      const adapterId = input.adapterId ?? current.adapterId;
-      const adapter = adapterId ? modelProviders[adapterId] : undefined;
-      if (adapter && input.protocol && input.protocol !== adapter.protocol)
-        throw new DomainError("VALIDATION_ERROR", "Protocol does not match the provider adapter");
-      const nextProtocol = adapter?.protocol ?? input.protocol ?? current.protocol;
-      const changingAdapter = input.adapterId !== undefined && current.adapterId !== input.adapterId;
-      // A connection dialect cannot change underneath registered model configurations.
-      if ((changingAdapter || nextProtocol !== current.protocol) && (await repository.hasProviderModels(id)))
-        throw new DomainError("CONFLICT", "Create a new provider to change the adapter of registered models");
-      if (input.adapterId !== undefined) {
-        patch.adapterId = input.adapterId;
-        patch.protocol = modelProviders[input.adapterId].protocol;
-      } else if (input.protocol !== undefined) patch.protocol = input.protocol;
+      const connectionType =
+        input.connectionType ??
+        current.connectionType ??
+        (current.protocol === "openai" ? "openai-compatible" : current.protocol);
+      const parameters = input.parameters ?? current.parameters;
+      if (incompatibleParameters(connectionType, parameters))
+        throw new DomainError("VALIDATION_ERROR", "Provider parameters do not match the connection type");
+      if (input.connectionType !== undefined || input.parameters !== undefined) {
+        for (const model of (await repository.listModels()).filter((item) => item.providerId === id)) {
+          try {
+            validateModelConnection(
+              connectionType,
+              mergeModelParameters(parameters, model.parameters),
+              model.variants ?? [],
+              model.maxOutput,
+            );
+          } catch (error) {
+            if (error instanceof DomainError)
+              throw new DomainError("VALIDATION_ERROR", `Model ${model.publicName}: ${error.message}`, {
+                modelId: model.id,
+              });
+            throw error;
+          }
+        }
+      }
+      if (input.connectionType !== undefined) {
+        patch.connectionType = input.connectionType;
+        patch.protocol = connectionProtocol(input.connectionType);
+        patch.adapterId = null;
+      }
+      if (input.parameters !== undefined) patch.parameters = input.parameters;
       if (input.name !== undefined) patch.name = input.name;
       if (input.baseUrl !== undefined) patch.baseUrl = input.baseUrl;
       if (input.enabled !== undefined) patch.enabled = input.enabled;
@@ -182,7 +213,8 @@ export class ModelConfigService {
   }
 
   async listModels() {
-    return (await this.repository.listModels()).map(toModelDto);
+    const providers = new Map((await this.repository.listProviders()).map((provider) => [provider.id, provider]));
+    return (await this.repository.listModels()).map((model) => toModelDto(model, providers.get(model.providerId)));
   }
 
   async createModel(input: CreateModelInput) {
@@ -210,9 +242,10 @@ export class ModelConfigService {
         upstreamName: input.upstreamName ?? current.upstreamName,
         contextWindow: input.contextWindow ?? current.contextWindow,
         maxOutput: input.maxOutput ?? current.maxOutput,
-        thinkingLevels: input.thinkingLevels ?? current.thinkingLevels,
         parallelToolCalls: input.parallelToolCalls ?? current.parallelToolCalls,
-        reasoningFormat: input.reasoningFormat ?? current.reasoningFormat,
+        variants: input.variants ?? current.variants ?? undefined,
+        parameters: input.parameters ?? current.parameters ?? {},
+        supportsTools: input.supportsTools ?? current.supportsTools ?? true,
         inputModalities: input.inputModalities ?? modelInputModalities(current.supportsImages),
         enabled: input.enabled ?? current.enabled,
         priceIn: input.priceIn ?? current.priceIn,
@@ -239,13 +272,14 @@ export class ModelConfigService {
   private async getModelDto(id: string, repository: ModelConfigRepository) {
     const model = await repository.findModel(id);
     if (!model) throw new DomainError("NOT_FOUND", "Model not found");
-    return toModelDto(model);
+    return toModelDto(model, await repository.findProvider(model.providerId));
   }
 }
 
 function safeCount(value: string) {
   const count = Number(value);
-  if (!Number.isSafeInteger(count) || count < 0) throw new Error("Aggregated model usage exceeds the safe integer range");
+  if (!Number.isSafeInteger(count) || count < 0)
+    throw new Error("Aggregated model usage exceeds the safe integer range");
   return count;
 }
 
@@ -268,6 +302,8 @@ function toProviderDto(provider: ProviderRow) {
   return {
     id: provider.id,
     adapterId: provider.adapterId,
+    connectionType: provider.connectionType ?? null,
+    parameters: provider.parameters ?? {},
     protocol: provider.protocol,
     name: provider.name,
     baseUrl: provider.baseUrl,
@@ -280,7 +316,8 @@ function toProviderDto(provider: ProviderRow) {
   };
 }
 
-function toModelDto(model: ModelRow & { providerName: string }) {
+function toModelDto(model: ModelRow & { providerName: string }, provider?: ProviderRow) {
+  const variants = model.variants;
   return {
     id: model.id,
     publicName: model.publicName,
@@ -289,9 +326,12 @@ function toModelDto(model: ModelRow & { providerName: string }) {
     upstreamName: model.upstreamName,
     contextWindow: model.contextWindow,
     maxOutput: model.maxOutput,
-    thinkingLevels: [...model.thinkingLevels],
+    thinkingLevels: variants?.map((variant) => variant.id) ?? model.thinkingLevels,
     parallelToolCalls: model.parallelToolCalls,
     reasoningFormat: model.reasoningFormat,
+    variants,
+    parameters: model.parameters ?? {},
+    supportsTools: model.supportsTools ?? true,
     inputModalities: modelInputModalities(model.supportsImages),
     enabled: model.enabled,
     priceIn: model.priceIn,
@@ -307,18 +347,24 @@ function modelInputModalities(supportsImages: boolean): CreateModelInput["inputM
 }
 
 function toModelWrite(input: CreateModelInput, provider: ProviderRow) {
-  const adapter: ModelProviderDefinition | undefined = provider.adapterId
-    ? modelProviders[provider.adapterId]
-    : undefined;
-  if (adapter && input.thinkingLevels.some((level) => !adapter.thinkingLevels.includes(level)))
-    throw new DomainError("VALIDATION_ERROR", "Selected thinking levels are not supported by the provider adapter");
-  let reasoningFormat = input.reasoningFormat ?? "none";
-  if (adapter) reasoningFormat = input.thinkingLevels.length ? adapter.reasoningFormat : "none";
-  else if (!input.thinkingLevels.length) reasoningFormat = "none";
-  else if (reasoningFormat === "none") reasoningFormat = provider.protocol === "anthropic" ? "anthropic" : "openai";
-  const { inputModalities, ...validated } = modelConfigurationSchema.parse({ ...input, reasoningFormat });
+  const validated = modelConfigurationSchema.parse(input);
+  const variants = validated.variants ?? [];
+  const parameters = validated.parameters ?? {};
+  const connectionType =
+    provider.connectionType ?? (provider.protocol === "openai" ? "openai-compatible" : provider.protocol);
+  validateModelConnection(
+    connectionType,
+    mergeModelParameters(provider.parameters, parameters),
+    variants,
+    input.maxOutput,
+  );
+  const { inputModalities, ...fields } = validated;
   return {
-    ...validated,
+    ...fields,
+    parameters,
+    variants,
+    thinkingLevels: variants.map((variant) => variant.id),
+    reasoningFormat: "none",
     supportsImages: inputModalities.includes("image"),
   };
 }

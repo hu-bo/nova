@@ -36,7 +36,13 @@ export const configurationSchema = z
     agentProfile: agentProfileSchema.optional(),
     modelId: idSchema.nullable().default(null),
     mode: z.enum(["build", "plan", "auto"]).default("build"),
-    reasoningEffort: z.enum(["off", "low", "medium", "high", "max"]).optional(),
+    reasoningEffort: z
+      .string()
+      .trim()
+      .min(1)
+      .max(64)
+      .regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/)
+      .optional(),
     remoteConnectionId: idSchema.optional(),
     budget: executionBudgetSchema.optional(),
   })

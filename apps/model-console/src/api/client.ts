@@ -1,8 +1,9 @@
 import {
   listModels as fetchModels,
   listProviders as fetchProviders,
-  listProviderAdapters as fetchProviderAdapters,
   listProviderUpstreamModels as fetchUpstreamModels,
+  listProviderConnections as fetchProviderConnections,
+  findModelMetadata as fetchModelMetadata,
 } from "@/api/generated/model-config";
 import { ApiClientError } from "@/api/errors";
 
@@ -33,31 +34,38 @@ export async function listModels(options?: Parameters<typeof fetchModels>[0]) {
   return requireList(await fetchModels(options), "模型");
 }
 
-export async function listProviderAdapters(options?: Parameters<typeof fetchProviderAdapters>[0]) {
-  return requireList(await fetchProviderAdapters(options), "供应商");
+export async function listProviderConnections(options?: Parameters<typeof fetchProviderConnections>[0]) {
+  return requireList(await fetchProviderConnections(options), "连接方式");
 }
 
-export async function listProviderUpstreamModels(providerId: string, options?: Parameters<typeof fetchUpstreamModels>[1]) {
+export async function findModelMetadata(...args: Parameters<typeof fetchModelMetadata>) {
+  return requireList(await fetchModelMetadata(...args), "模型参考数据");
+}
+
+export async function listProviderUpstreamModels(
+  providerId: string,
+  options?: Parameters<typeof fetchUpstreamModels>[1],
+) {
   return requireList(await fetchUpstreamModels(providerId, options), "上游模型");
 }
 
 export type {
   CreateModelBody as CreateModel,
   CreateModelBodyInputModalitiesItem as InputModality,
-  CreateModelBodyReasoningFormat as ReasoningFormat,
-  CreateModelBodyThinkingLevelsItem as ThinkingLevel,
   CreateProviderBody as CreateProvider,
-  CreateProviderBodyProtocol as Protocol,
   GetUsage200 as UsageReport,
   GetUsage200ItemsItem as UsageItem,
   GetUsageParams,
   GetUsageStatus as UsageStatus,
   ListModels200Item as Model,
   ListProviders200Item as Provider,
-  ListProviderAdapters200Item as ProviderAdapter,
+  ListProviderConnections200Item as ProviderConnection,
   ListProviderUpstreamModels200Item as UpstreamModel,
   UpdateModelBody as UpdateModel,
   UpdateProviderBody as UpdateProvider,
 } from "@/api/generated/model-config";
 
 export { ApiClientError, errorMessage, formFeedbackFrom } from "@/api/errors";
+export type ThinkingLevel = string;
+export type ReasoningFormat = string;
+export type Protocol = "openai" | "anthropic" | "gemini";
