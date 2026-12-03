@@ -89,6 +89,17 @@ const specDraftPrompt = (draft: Extract<NonNullable<Checkpoint["specExecution"]>
     ? "First investigate available context. If essential information is missing, ask the user focused questions in the conversation and wait for their reply instead of submitting a candidate. Once sufficient information is available, prepare and submit the complete draft with spec_update. Acceptance criteria are optional in requirements. If they are missing, you may briefly invite the user to add expected outcomes and continue drafting."
     : "Submit the complete candidate with spec_update.") +
   " Do not write specification files to the workspace.";
+/**
+ * Run 产物目录约定（P1-D3）：只说明「有文件交付时放在哪里、怎么发布」，不要求每次运行都产出文件。
+ * 是否生成文件由用户需求决定：§5.1 只需一段回答时不强制生成文件，§5.2 代码与文档改动仍留在项目原路径。
+ */
+export const artifactInstructions = (runId: string) =>
+  "File deliverables: write a file only when the user asked for one, or the task genuinely produces a downloadable result. " +
+  `Put it under ".nova/runs/${runId}/outputs/" and publish it with artifact_publish using the path relative to that directory; ` +
+  `scratch files belong in ".nova/runs/${runId}/tmp/" and are not published. ` +
+  "Code and documentation edits stay in the bound workspace at their normal paths. " +
+  "An explanation, review or summary is delivered in the reply: do not create, pre-create or publish a file for it. " +
+  "Reference published artifacts by their artifact IDs in the final reply; local paths are not downloadable results.";
 // 段落顺序与空段跳过构成 systemPrompt 的版式契约；"不适用"以 undefined/"" 传入并被跳过.
 export const buildSystemInstructions = (sections: {
   mode: Configuration["mode"];
@@ -472,7 +483,7 @@ export class NovaRuntime implements RuntimeAdapter {
     // Run 产物目录约定注入上下文（P1-D3）：交付文件写 outputs、临时文件写 tmp，恢复复用同目录。
     const artifactContext =
       this.deps.artifacts && hasWorkspace && !remoteId && binding?.runnerId
-        ? "\n\nDeliverable files: write them under \".nova/runs/" + claim.id + "/outputs/\" (scratch files in \".nova/runs/" + claim.id + "/tmp/\"), then publish each deliverable with artifact_publish using the path relative to that outputs directory. Reference published artifacts by their artifact IDs in the final reply; do not present local paths as downloadable results."
+        ? "\n\n" + artifactInstructions(claim.id)
         : "";
     const selectedSkills = [
       ...(!chatAgent && specExecution ? [specSkill] : []),
