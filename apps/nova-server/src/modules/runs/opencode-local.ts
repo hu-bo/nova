@@ -6,7 +6,19 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import { DomainError } from "../../shared/domain-error.js";
 
-export const openCodeVersionSchema = z.enum(["2.4.1", "2.4.3"]);
+/** 已验证的 OpenCode V2 基线（npm `@opencode/cli`）。`opencode-ai` 1.x 是 V1 渠道，ACP 行为未验证，直接拒绝；跨主版本须重新验收。 */
+export const OPENCODE_MINIMUM_VERSION: readonly [number, number, number] = [2, 4, 1];
+function supportedOpenCodeVersion(version: string): boolean {
+  const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
+  if (!match) return false;
+  const [major, minor, patch] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const [minMajor, minMinor, minPatch] = OPENCODE_MINIMUM_VERSION;
+  return major === minMajor && (minor > minMinor || (minor === minMinor && patch >= minPatch));
+}
+export const openCodeVersionSchema = z
+  .string()
+  .transform((value) => value.trim().replace(/^opencode\s+v?/i, ""))
+  .refine(supportedOpenCodeVersion);
 const workspaceSchema = z
   .array(
     z
@@ -85,12 +97,14 @@ export async function verifyOpenCodeVersion(cwd: string) {
       maxBuffer: 65536,
       windowsHide: true,
     });
-    const version = openCodeVersionSchema.safeParse(result.stdout.trim().replace(/^opencode\s+v?/, ""));
+    const version = openCodeVersionSchema.safeParse(result.stdout);
     if (version.success) return version.data;
   } catch {
     /* Return a stable admission error without command output or local credentials. */
   }
-  throw new DomainError("CONFLICT", "OpenCode 2.4.1 or 2.4.3 is required on the execution machine", {
-    reason: "OPENCODE_VERSION_REQUIRED",
-  });
+  throw new DomainError(
+    "CONFLICT",
+    "OpenCode V2 (npm @opencode/cli) 2.4.1 or later is required on the execution machine; opencode-ai 1.x is the unsupported V1 channel",
+    { reason: "OPENCODE_VERSION_REQUIRED" },
+  );
 }

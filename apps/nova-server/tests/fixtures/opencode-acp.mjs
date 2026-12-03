@@ -43,7 +43,7 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
   if (frame.method === "initialize")
     return reply(frame.id, {
       protocolVersion: 1,
-      agentInfo: { name: "OpenCode", version: scenario === "wrong-version" ? "1.0.0" : "2.4.1" },
+      agentInfo: { name: "OpenCode", version: scenario === "wrong-version" ? "1.19.6" : "2.4.4" },
       agentCapabilities: { loadSession: true },
     });
   if (frame.method === "session/new") return reply(frame.id, session);

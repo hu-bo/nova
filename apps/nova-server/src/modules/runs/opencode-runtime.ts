@@ -188,10 +188,7 @@ export class OpenCodeRuntime implements RuntimeAdapter {
         10000,
       );
       if (version.exitCode === 127) throw new AcpError("OPENCODE_NOT_INSTALLED");
-      if (
-        version.exitCode !== 0 ||
-        !openCodeVersionSchema.safeParse(version.stdout.trim().replace(/^opencode\s+v?/, "")).success
-      )
+      if (version.exitCode !== 0 || !openCodeVersionSchema.safeParse(version.stdout).success)
         throw new AcpError("OPENCODE_VERSION_REQUIRED");
       return this.deps.remotes.withCommand(
         binding.remoteConnectionId,

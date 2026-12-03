@@ -17,7 +17,7 @@ import {
 } from "@nova/agent-ui-contracts";
 import { OpenCodeAcp } from "../src/modules/runs/opencode-acp.js";
 import { OpenCodeRuntime } from "../src/modules/runs/opencode-runtime.js";
-import { openCodeLocalDirectory } from "../src/modules/runs/opencode-local.js";
+import { openCodeLocalDirectory, openCodeVersionSchema } from "../src/modules/runs/opencode-local.js";
 import { openCodeStateSchema } from "../src/modules/runs/opencode-projection.js";
 import { validateAgentProfile } from "../src/modules/runs/agent-profile.js";
 import type { Checkpoint, RuntimeContext } from "../src/modules/runs/runtime-adapter.js";
@@ -248,6 +248,11 @@ test("OpenCode ACP: prompt fencing, two turns, permissions, loss recovery, cance
   });
   await t.test("checks process version, mode and workspace admission", async () => {
     start("bad-version");
+    // V1 渠道（opencode-ai 1.x）、预发布和越界主版本拒绝；基线及以上的 2.x 稳定版放行。
+    for (const output of ["1.19.6", "opencode v1.19.6", "2.4.0", "3.0.0", "2.4.1-beta", "2.4", ""])
+      assert.equal(openCodeVersionSchema.safeParse(output).success, false, output);
+    for (const output of ["2.4.1", "2.4.3", "opencode v2.4.4", "2.4.4\n", "2.9.0"])
+      assert.equal(openCodeVersionSchema.safeParse(output).success, true, output);
     const adapter = runtime("wrong-version");
     try {
       await assert.rejects(() => adapter.execute(command("no"), context));
@@ -302,6 +307,41 @@ test("OpenCode ACP: prompt fencing, two turns, permissions, loss recovery, cance
       await adapter.dispose();
     }
   });
+  await t.test("rejects a remote V1 install before opening ACP or submitting input", async () => {
+    start("ssh-v1");
+    const adapter = new OpenCodeRuntime({
+      ...dependencies,
+      prepared: {
+        ...dependencies.prepared,
+        binding: {
+          ...binding,
+          runnerId: null,
+          remoteConnectionId: "remote",
+          workspaceId: "ssh:remote",
+          canonicalCwd: "/project",
+        },
+      },
+      runnerReader: {
+        readWorkspace: async () => {
+          throw new Error("SSH must not read a Runner");
+        },
+      },
+      remotes: {
+        // 远程装的是 V1 渠道（opencode-ai 1.19.6）：预检必须拒绝，且不进入 ACP。
+        execute: async () => ({ exitCode: 0, stdout: "opencode v1.19.6\n", stderr: "", truncated: false }),
+        withCommand: async () => {
+          throw new Error("OpenCode V1 must not start ACP");
+        },
+      },
+    });
+    try {
+      await assert.rejects(() => adapter.execute(command("hello"), context), { code: "OPENCODE_VERSION_REQUIRED" });
+      assert.equal(checkpoint.submissionAttempted, undefined);
+      assert.equal(checkpoint.reservedInputs.length, 1);
+    } finally {
+      await adapter.dispose();
+    }
+  });
   await t.test("executes ACP through the bound SSH stream without a local workspace mapping", async () => {
     start("ssh-stream");
     const adapter = new OpenCodeRuntime({
@@ -322,7 +362,7 @@ test("OpenCode ACP: prompt fencing, two turns, permissions, loss recovery, cance
         },
       },
       remotes: {
-        execute: async () => ({ exitCode: 0, stdout: "2.4.3\n", stderr: "", truncated: false }),
+        execute: async () => ({ exitCode: 0, stdout: "opencode v2.4.4\n", stderr: "", truncated: false }),
         withCommand: async (id, owner, cwd, executable, args, operation) => {
           assert.deepEqual([id, owner, cwd, executable, args], ["remote", "owner", "/project", "opencode", ["acp"]]);
           const child = spawn(process.execPath, [fixture], { cwd: root, stdio: "pipe", windowsHide: true });

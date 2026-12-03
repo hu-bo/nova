@@ -34,7 +34,7 @@
 ### 1. 绑定、握手与提交
 
 1. 在 API 准入和 Worker 共用的 `runtimeAdapters` 注册 `opencode`。按项目绑定解析执行机和绝对 `cwd`，校验连接归属与工作区范围。会话与绑定版本（epoch）共同标识上游上下文，重绑后新建上下文。[适配器接口](../../apps/nova-server/src/modules/runs/runtime-adapter.ts) · [项目绑定](../../apps/nova-server/src/modules/projects/project-binding.schema.ts)
-2. 固定 OpenCode `2.4.1`。通过 stdin/stdout 传输逐行 JSON-RPC，stderr 收日志。`initialize` 核对版本、ACP v1 和 `loadSession`。首轮以 `cwd`、`mcpServers: []` 调用 `session/new` 并保存 `sessionId`，后续 Run 用同一目录和 ID 调用 `session/load`。按上游可用选项设置模型与模式。[OpenCode ACP](https://opencode.ai/docs/cli/acp)
+2. 版本门槛：OpenCode V2（npm `@opencode/cli`）稳定版 ≥ `2.4.1` 且同主版本；`opencode-ai` 1.x 为 V1 渠道，预检与握手均拒绝。通过 stdin/stdout 传输逐行 JSON-RPC，stderr 收日志。`initialize` 核对版本、ACP v1 和 `loadSession`。首轮以 `cwd`、`mcpServers: []` 调用 `session/new` 并保存 `sessionId`，后续 Run 用同一目录和 ID 调用 `session/load`。按上游可用选项设置模型与模式。[OpenCode ACP](https://opencode.ai/docs/cli/acp)
 3. 同一上游会话串行提交。写入 `session/prompt` 前，在 checkpoint 记录 Nova 输入 ID、会话 ID、已尝试提交标记及已知消息映射。扩展 `prepare` 的恢复判断，已尝试提交的输入进入 `recover`。响应丢失时先回放，无法确认结果则记录原因并结束 Run，禁止自动重发。[Run 准备与提交](../../apps/nova-server/src/modules/runs/run.repository.ts)
 
 ### 2. 事件、审批与恢复

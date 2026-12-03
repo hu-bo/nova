@@ -1579,8 +1579,9 @@ const draftMessageStates = {
 function runFailureCopy(reason: string): string {
   return (
     {
-      OPENCODE_NOT_INSTALLED: "SSH 已连接，但远程环境尚未安装 OpenCode。请安装 OpenCode 后重新发送消息。",
-      OPENCODE_VERSION_REQUIRED: "远程环境需要 OpenCode 2.4.1 或 2.4.3。请更新后重新发送消息。",
+      OPENCODE_NOT_INSTALLED: "SSH 已连接，但远程环境尚未安装 OpenCode。请在远程机器执行 npm install -g @opencode/cli 安装 V2 后重新发送消息。",
+      OPENCODE_VERSION_REQUIRED:
+        "远程环境需要 OpenCode V2（npm 包 @opencode/cli，稳定版 ≥ 2.4.1）；opencode-ai 1.x 是 V1 渠道，不受支持。请在远程机器执行 npm install -g @opencode/cli 更新后重新发送消息。",
       OPENCODE_RUN_INTERRUPTED: "OpenCode 执行连接已中断，历史已保存，本次输入不会自动重发。可以发送新消息继续原会话。",
       OPENCODE_DISCONNECTED: "OpenCode 执行连接已断开，已保存收到的历史，部分工具结果可能未知。请检查工作区后继续。",
       OPENCODE_CANCEL_UNCONFIRMED: "OpenCode 未确认本次取消，工具结果可能未知。请检查工作区后再继续。",

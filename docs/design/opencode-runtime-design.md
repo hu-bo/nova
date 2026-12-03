@@ -22,7 +22,7 @@ flowchart LR
     DB -->|Nova SSE| UI
 ```
 
-在代码所在机器安装并启动 OpenCode。试点也可以用 `npm install -g @opencode/cli@2.4.1` 固定到已验证版本。启动前使用 `OPENCODE_PASSWORD` 配置实例凭据，Nova 通过已授权的服务端连接读写该实例。 [服务配置与认证](https://opencode.ai/docs/cli/web/)
+在代码所在机器安装并启动 OpenCode。试点也可以用 `npm install -g @opencode/cli@2.4.3` 固定到已验证版本（V2 渠道；`opencode-ai` 1.x 为 V1，不受支持）。启动前使用 `OPENCODE_PASSWORD` 配置实例凭据，Nova 通过已授权的服务端连接读写该实例。 [服务配置与认证](https://opencode.ai/docs/cli/web/)
 
 ```sh
 npm install -g @opencode/cli

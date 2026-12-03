@@ -4,7 +4,9 @@
 
 ## 部署
 
-在 Worker 所在机器安装已验证的 OpenCode **2.4.1 或 2.4.3**，并以运行 Worker 的系统账户配置 provider、凭据和模型。API 入队预检 CLI 版本，Worker 再通过 `initialize` 验证版本、ACP v1 和 `loadSession`。
+在 Worker 所在机器安装 OpenCode V2（npm 包 **`@opencode/cli`**，稳定版 ≥ 2.4.1；**`opencode-ai` 1.x 是 V1 渠道，本后端不可用**），并以运行 Worker 的系统账户配置 provider、凭据和模型。API 入队预检 CLI 版本，Worker 再通过 `initialize` 验证版本、ACP v1 和 `loadSession`。跨主版本（3.x）升级须重新验收后调整门槛。
+
+SSH 远程项目同样要求目标机安装 OpenCode V2：先 `npm uninstall -g opencode-ai` 卸载 V1，再 `npm install -g @opencode/cli`。两个渠道并存时，须保证非交互 PATH 先解析到 V2——预检和 ACP 都直接调用 `opencode`。
 
 API 和 Worker 配置相同的环境变量：
 
@@ -26,7 +28,7 @@ Windows 全局执行 `npm install -g @opencode/cli` 后，服务端会从 PATH �
 - 显式选择的纯正文 Skill 在入队时校验归属、版本和能力，并固定正文；提交为仅 assistant 可见的上下文。带资源、宿主工具依赖、产物发布要求的 Skill 暂不准入。
 - 取消等待 `stopReason: cancelled`，deadline 按 timed_out 结算。断线、协议错误或无法确认的工具结果按失败结算，保存已取得的记录与有限 stderr。关闭 stdin 后等待退出，超时清理本次子进程树。
 
-Plan、Auto、Goal、Spec、附件、Agent profile、Nova 执行预算和 SSH 执行暂不开放。上述功能可在 Nova 后端会话使用。SSH 需要独立实现双向 exec、预检、keepalive、SFTP 与进程清理后再验收。
+Plan、Auto、Goal、Spec、附件、Agent profile 和 Nova 执行预算暂不开放，上述功能可在 Nova 后端会话使用。SSH 远程执行已接通双向 exec、版本预检与 keepalive；断连进程清理等放行项见[设计文档「SSH 独立放行」](../design/opencode-runtime-alternatives.md#验收)。
 
 ## 恢复约束
 
