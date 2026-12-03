@@ -1,5 +1,6 @@
 use clap::Parser;
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -79,7 +80,8 @@ impl Config {
             choose(cli.workspace_id, file.workspace_id).unwrap_or_else(|| "default".into());
         let display_name =
             choose(cli.display_name, file.display_name).unwrap_or_else(|| workspace_id.clone());
-        let runner_id = choose(cli.runner_id, file.runner_id).unwrap_or_else(default_runner_id);
+        let runner_id = choose(cli.runner_id, file.runner_id)
+            .unwrap_or_else(|| default_runner_id(&workspace));
         let max_concurrency = cli.max_concurrency.or(file.max_concurrency).unwrap_or(4);
         if max_concurrency == 0 || max_concurrency > 64 {
             return Err("max-concurrency must be between 1 and 64".into());
@@ -101,10 +103,11 @@ fn choose<T>(first: Option<T>, second: Option<T>) -> Option<T> {
     first.or(second)
 }
 
-// 默认设备 ID 为 `<用户名>-<系统>-<8位随机hex>`，首次生成后写入用户数据目录复用，
-// 保证同一台机器重启后 runner_id 不变，避免服务端重复注册设备。
-fn default_runner_id() -> String {
-    persisted_runner_id(runner_id_file().as_deref())
+// 默认设备 ID 为 `<用户名>-<系统>-<8位随机hex>`，按 workspace 目录分别落盘复用：
+// 同一项目重启后 runner_id 不变，避免服务端重复注册设备；不同项目目录各自持有一份
+// ID，一台主机上的多个 Runner 进程才能注册成互不覆盖的设备。
+fn default_runner_id(workspace: &Path) -> String {
+    persisted_runner_id(runner_id_file(workspace).as_deref())
 }
 
 fn persisted_runner_id(id_file: Option<&Path>) -> String {
@@ -169,16 +172,29 @@ fn is_usable_runner_id(value: &str) -> bool {
             .any(|ch| ch.is_control() || ch.is_whitespace())
 }
 
-fn runner_id_file() -> Option<PathBuf> {
-    if cfg!(windows) {
-        return std::env::var_os("LOCALAPPDATA")
-            .map(|dir| PathBuf::from(dir).join("nova-runner").join("runner_id"));
-    }
-    let data_dir = match std::env::var_os("XDG_DATA_HOME").map(PathBuf::from) {
-        Some(dir) if dir.is_absolute() => dir,
-        _ => PathBuf::from(std::env::var_os("HOME")?).join(".local/share"),
-    };
-    Some(data_dir.join("nova-runner").join("runner_id"))
+fn runner_id_file(workspace: &Path) -> Option<PathBuf> {
+    let data_dir = if cfg!(windows) {
+        std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+    } else {
+        match std::env::var_os("XDG_DATA_HOME").map(PathBuf::from) {
+            Some(dir) if dir.is_absolute() => Some(dir),
+            _ => std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")),
+        }
+    }?;
+    Some(
+        data_dir
+            .join("nova-runner")
+            .join("workspaces")
+            .join(workspace_key(workspace))
+            .join("runner_id"),
+    )
+}
+
+// 每个 workspace 目录一份 ID 文件；键取规范化路径摘要的前 16 位 hex，
+// 既保证同目录稳定复用，也不把用户目录名写进数据目录。
+fn workspace_key(workspace: &Path) -> String {
+    let digest = hex::encode(Sha256::digest(workspace.as_os_str().as_encoded_bytes()));
+    digest[..16].to_owned()
 }
 
 impl Cli {
@@ -250,6 +266,33 @@ mod tests {
         assert!(!generated.trim().is_empty());
         assert_eq!(fs::read_to_string(&file).unwrap().trim(), generated);
         fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn workspace_keys_keep_project_directories_apart() {
+        // 路径规范化由 Config::load 的 canonicalize 负责，这里只需保证同路径稳定、异路径分离。
+        let app = workspace_key(Path::new("/srv/projects/app"));
+        assert_eq!(app, workspace_key(Path::new("/srv/projects/app")));
+        assert_ne!(app, workspace_key(Path::new("/srv/projects/other")));
+        assert_eq!(app.len(), 16);
+        assert!(app.chars().all(|ch| ch.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn runner_id_file_is_scoped_to_one_workspace() {
+        // 只比较解析出的路径，不读写测试机的用户数据目录。
+        let Some(app) = runner_id_file(Path::new("/srv/projects/app")) else {
+            return;
+        };
+        let other = runner_id_file(Path::new("/srv/projects/other")).expect("second workspace path");
+        assert_ne!(app, other);
+        assert_eq!(app.file_name().unwrap(), "runner_id");
+        let dir = app.parent().unwrap();
+        assert_eq!(
+            dir.file_name().unwrap(),
+            std::ffi::OsStr::new(&workspace_key(Path::new("/srv/projects/app")))
+        );
+        assert_eq!(dir.parent().unwrap().file_name().unwrap(), "workspaces");
     }
 
     #[test]
