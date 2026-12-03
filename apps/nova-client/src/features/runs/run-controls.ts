@@ -11,7 +11,7 @@ import { isActiveRun } from './run-event-reducer';
 import { cancelRun, respondInteraction } from './run.commands';
 import type { RunStreamSnapshot } from './run-stream-manager';
 
-/** 决策应答 → interaction 请求体：审批收敛为 allow/deny，allow_always 放宽为会话范围。 */
+/** 决策应答 → interaction 请求体：审批收敛为 allow/deny，allow_always 放宽为 workspace 范围（服务端按用户+workspace 持久，普通对话只看用户）。 */
 function buildResponsePayload(response: DecisionResponse) {
   if (response.kind === 'approval') {
     return {

@@ -23,6 +23,7 @@ export {
   skillUsers,
   skillVersions,
   runArtifacts,
+  toolApprovals,
 } from "./schema/index.js";
 export { sql } from "drizzle-orm";
 export { formatProductId, productIdText } from "./schema/product-id.js";

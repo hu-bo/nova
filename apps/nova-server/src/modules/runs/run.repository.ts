@@ -28,6 +28,7 @@ import {
   specRevisions,
   specTaskAttempts,
   sessionCommits,
+  toolApprovals as workspaceApprovals,
   type Database,
   type RunState,
 } from "../../../database/index.js";
@@ -333,7 +334,9 @@ export class RunRepository {
         : null;
     const inherited = previousCheckpoint ? repairNativeToolHistory(previousCheckpoint) : null;
     const messageId = randomUUID();
-    const environment = environmentKey(conversation, configuration);
+    const parts = environmentParts(conversation, configuration);
+    const environment = environmentKey(parts);
+    const inheritedGrants = await inheritedApprovals(tx, conversation, workspaceKey(parts));
     let specExecution: Checkpoint["specExecution"] = input?.payload.spec;
     if (!specExecution && conversation.metadata.specId) {
       const [spec] = await tx.select().from(specs).where(and(
@@ -350,10 +353,12 @@ export class RunRepository {
       nativeState: inherited?.nativeState ?? { messages: [], runs: [] },
       executions: [],
       interactions: [],
-      approvals:
-        conversation.metadata.toolApprovals?.environment === environment
+      approvals: [...new Set([
+        ...(conversation.metadata.toolApprovals?.environment === environment
           ? conversation.metadata.toolApprovals.names
-          : [],
+          : []),
+        ...inheritedGrants,
+      ])],
       reservedInputs: input ? [{ id: input.id, messageId }] : [],
       ...(specExecution ? { specExecution } : {}),
     };
@@ -1048,13 +1053,13 @@ export class RunRepository {
       response.scope === "session"
     ) {
       checkpoint.approvals = [...new Set([...checkpoint.approvals, interaction.toolName])];
+      const parts = environmentParts(conversation, checkpoint.configuration);
       conversation.metadata = {
         ...conversation.metadata,
-        toolApprovals: {
-          environment: environmentKey(conversation, checkpoint.configuration),
-          names: checkpoint.approvals,
-        },
+        toolApprovals: { environment: environmentKey(parts), names: checkpoint.approvals },
       };
+      // 「总是允许」按 (用户, workspace) 持久: 绑定 workspace 的对话在同 workspace 内跨会话继承; 普通对话键为 "chat", 只看用户。
+      await recordWorkspaceApproval(tx, conversation.ownerUserId, workspaceKey(parts), interaction.toolName);
       await tx
         .update(conversations)
         .set({ metadata: conversation.metadata })
@@ -1596,23 +1601,58 @@ function runFailureCopy(reason: string): string {
     }[reason] ?? "本轮运行失败，可以发送消息继续处理或稍后重试。"
   );
 }
-type Environment = { kind: "none" } | { kind: "ssh"; remoteId: string } | { kind: "runner"; runnerId: string; workspaceId: string | null };
+type Environment =
+  | { kind: "none" }
+  | { kind: "ssh"; remoteId: string; canonicalCwd: string | null }
+  | { kind: "runner"; runnerId: string; workspaceId: string | null };
 
-/** 执行环境标识的唯一来源: ssh 连接优先, 其次 runner 工作区; 其余数据都从 parts 派生. */
+/** 环境标识的唯一来源: ssh 连接优先, 其次 runner 工作区; 环境键与 workspace 键都从这里派生. */
 function environmentParts(conversation: ConversationRow, configuration: SubmitInput["configuration"]): Environment {
   const binding = conversation.metadata.binding;
   const remoteId = binding?.remoteConnectionId ?? configuration?.remoteConnectionId;
-  if (remoteId) return { kind: "ssh", remoteId };
+  if (remoteId) return { kind: "ssh", remoteId, canonicalCwd: binding?.canonicalCwd ?? null };
   if (binding?.runnerId)
     return { kind: "runner", runnerId: binding.runnerId, workspaceId: binding.workspaceId ?? null };
   return { kind: "none" };
 }
 
-function environmentKey(conversation: ConversationRow, configuration: SubmitInput["configuration"]) {
-  const parts = environmentParts(conversation, configuration);
+/** 会话级缓存键（conversation.metadata.toolApprovals 的既有持久化格式）: ssh 只到机器。 */
+function environmentKey(parts: Environment) {
   if (parts.kind === "ssh") return "ssh:" + parts.remoteId;
   if (parts.kind === "runner") return "runner:" + parts.runnerId + ":" + parts.workspaceId;
   return "none";
+}
+
+/**
+ * 授权维度键: 绑定 workspace 的对话按工作目录定位 (runner:<runnerId>:<workspaceId> / ssh:<remoteConnectionId>:<cwd>);
+ * 未绑定 workspace 的普通对话固定为 "chat", 落库后该行只看 ownerUserId, 该用户的普通对话跨会话延续。
+ */
+function workspaceKey(parts: Environment) {
+  if (parts.kind === "ssh") return parts.canonicalCwd ? "ssh:" + parts.remoteId + ":" + parts.canonicalCwd : "chat";
+  if (parts.kind === "runner") return parts.workspaceId ? "runner:" + parts.runnerId + ":" + parts.workspaceId : "chat";
+  return "chat";
+}
+
+/** 新 run 继承的 workspace 级授权 (tool_approvals 行); 键为 "chat" 时按用户维度命中普通对话的 grant。 */
+async function inheritedApprovals(tx: Transaction, conversation: ConversationRow, workspace: string) {
+  const [grant] = await tx
+    .select({ names: workspaceApprovals.names })
+    .from(workspaceApprovals)
+    .where(and(eq(workspaceApprovals.ownerUserId, conversation.ownerUserId), eq(workspaceApprovals.workspace, workspace)));
+  return grant?.names ?? [];
+}
+/**「总是允许」落库: 合并进 (owner, workspace) 授权行; 不同 workspace 各查各键, 互不串用。 */
+async function recordWorkspaceApproval(tx: Transaction, ownerUserId: string, workspace: string, name: string) {
+  const scope = and(eq(workspaceApprovals.ownerUserId, ownerUserId), eq(workspaceApprovals.workspace, workspace));
+  const [grant] = await tx.select({ names: workspaceApprovals.names }).from(workspaceApprovals).where(scope);
+  const names = [...new Set([...(grant?.names ?? []), name])];
+  await tx
+    .insert(workspaceApprovals)
+    .values({ ownerUserId, workspace, names })
+    .onConflictDoUpdate({
+      target: [workspaceApprovals.ownerUserId, workspaceApprovals.workspace],
+      set: { names, updatedAt: new Date() },
+    });
 }
 
 export const runRepository = defineRepository(

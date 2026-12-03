@@ -478,7 +478,7 @@ Auth Service 无效 token 返回 401；网络/超时/非法响应返回 503 并�
 
 `Principal + ResourceScope` 显式进入 use case/repository。每次 REST、SSE、Runner 管理、附件签名、审批回填独立鉴权；不可发现的资源用 404，已知资源操作受限用 403。未来 space scope 由 membership 重算，不能用 request 中的 owner/role/space 直接构造。
 
-Runner token 是设备接入身份凭据；Decision 是一次工具操作授权；会话“总是允许”是有限 scope grant。三者不能互相替代。审批绑定 run、toolCall、完整参数摘要、环境 revision、政策版本及期限；修改命令/路径后必须重新判断，不能按工具名 blanket 放行。
+Runner token 是设备接入身份凭据；Decision 是一次工具操作授权；“总是允许”是有限 scope grant，按 (用户, workspace) 持久化在 tool_approvals 表：绑定 workspace 的对话以工作目录定位（runner 工作区为 runner:<runnerId>:<workspaceId>，SSH 为 ssh:<remoteConnectionId>:<canonicalCwd>），同 workspace 的所有对话在后续 run 继承；未绑定的普通对话固定使用 "chat" 键，该行退化为用户级 grant 只看 ownerUserId。三者不能互相替代。审批绑定 run、toolCall、完整参数摘要、环境 revision、政策版本及期限；修改命令/路径后必须重新判断，不能按工具名 blanket 放行。
 
 ### 10.2 Token 和 secret 生命周期
 

@@ -18,7 +18,7 @@ import { createProjectBindingRepository } from "../src/modules/projects/project-
 import { AttachmentService } from "../src/modules/attachments/attachment.service.js";
 import { disabledUploadStorage } from "../src/modules/attachments/upload-storage.js";
 import { createUnitOfWork } from "../src/shared/unit-of-work.js";
-import { messages, projects, projectBindings, runners, runnerTokens } from "../database/index.js";
+import { messages, projects, projectBindings, runners, runnerTokens, toolApprovals, type ConversationMetadata } from "../database/index.js";
 import { createConversationReader, createConversationEventHeads } from "../src/modules/conversations/index.js";
 import { createUiEventWriter, createEventRetentionService } from "../src/modules/events/index.js";
 import { createEventService } from "../src/modules/events/index.js";
@@ -1124,6 +1124,161 @@ test("durable chat protocol with real PostgreSQL", { skip: !url }, async (t) => 
       assert.equal((await repository.cancel(claim.id, owner)).state, "succeeded");
     },
   );
+  await t.test("allow-always persists a workspace grant that other conversations in the same workspace inherit", async () => {
+    const binding = {
+      id: randomUUID(), revision: 1, runnerId: randomUUID(), workspaceId: "approval-workspace",
+      canonicalCwd: "/srv/approval", instructions: {},
+    };
+    const metadata: ConversationMetadata = { configuration: { backendId: "nova", modelId: null, mode: "build" }, binding };
+    const grantor = await conversationRepository.create({
+      ownerUserId: owner, mode: "chat", projectId: null, title: "Grant source",
+      metadata,
+      initialInput: { blocks: [{ id: "text", type: "text", text: "Grant" }] },
+    });
+    const prepared = (await repository.prepare(grantor.id, "grant-worker"))!;
+    const claim = claimOf(prepared);
+    await repository.requestInteraction(claim, {
+      id: "grant-approval", revision: 1, state: "pending", kind: "approval",
+      callId: randomUUID(), toolName: "bash", args: { command: "echo hi" }, risk: "exec",
+      allowedScopes: ["once", "session"],
+    });
+    await repository.respond(claim.id, "grant-approval", owner, 1, {
+      kind: "approval", decision: "allow", scope: "session",
+    });
+    const [grant] = await db
+      .select()
+      .from(toolApprovals)
+      .where(and(
+        eq(toolApprovals.ownerUserId, owner),
+        eq(toolApprovals.workspace, "runner:" + binding.runnerId + ":approval-workspace"),
+      ));
+    assert.deepEqual(grant?.names, ["bash"]);
+
+    const sibling = await conversationRepository.create({
+      ownerUserId: owner, mode: "chat", projectId: null, title: "Inherits grant",
+      metadata,
+      initialInput: { blocks: [{ id: "text", type: "text", text: "Inherit" }] },
+    });
+    const siblingPrepared = (await repository.prepare(sibling.id, "inherit-worker"))!;
+    const inherited = (await repository.load(claimOf(siblingPrepared))).checkpoint;
+    assert.ok(inherited.approvals.includes("bash"));
+
+    const outsider = await conversationRepository.create({
+      ownerUserId: owner, mode: "chat", projectId: null, title: "Other workspace",
+      metadata: { ...metadata, binding: { ...binding, id: randomUUID(), workspaceId: "workspace-other" } },
+      initialInput: { blocks: [{ id: "text", type: "text", text: "Outside" }] },
+    });
+    const outsiderPrepared = (await repository.prepare(outsider.id, "outsider-worker"))!;
+    const outsiderCheckpoint = (await repository.load(claimOf(outsiderPrepared))).checkpoint;
+    assert.equal(outsiderCheckpoint.approvals.includes("bash"), false);
+
+    await repository.cancel(claim.id, owner);
+    await repository.cancel(siblingPrepared.run.id, owner);
+    await repository.cancel(outsiderPrepared.run.id, owner);
+  });
+  await t.test("allow-always on an SSH conversation scopes the grant to the bound directory, not the machine", async () => {
+    const remoteId = randomUUID();
+    const sshBinding = (cwd: string) => ({
+      id: randomUUID(), revision: 1, runnerId: null, remoteConnectionId: remoteId,
+      workspaceId: "", canonicalCwd: cwd, instructions: {},
+    });
+    const grantor = await conversationRepository.create({
+      ownerUserId: owner, mode: "chat", projectId: null, title: "SSH grant source",
+      metadata: { configuration: { backendId: "nova", modelId: null, mode: "build" }, binding: sshBinding("/srv/remote-a") },
+      initialInput: { blocks: [{ id: "text", type: "text", text: "Grant" }] },
+    });
+    const prepared = (await repository.prepare(grantor.id, "ssh-grant-worker"))!;
+    const claim = claimOf(prepared);
+    await repository.requestInteraction(claim, {
+      id: "ssh-approval", revision: 1, state: "pending", kind: "approval",
+      callId: randomUUID(), toolName: "write_file", args: { path: "a.txt" }, risk: "write",
+      allowedScopes: ["once", "session"],
+    });
+    await repository.respond(claim.id, "ssh-approval", owner, 1, {
+      kind: "approval", decision: "allow", scope: "session",
+    });
+    const [grant] = await db
+      .select()
+      .from(toolApprovals)
+      .where(and(
+        eq(toolApprovals.ownerUserId, owner),
+        eq(toolApprovals.workspace, "ssh:" + remoteId + ":/srv/remote-a"),
+      ));
+    assert.deepEqual(grant?.names, ["write_file"]);
+
+    const sameDir = await conversationRepository.create({
+      ownerUserId: owner, mode: "chat", projectId: null, title: "SSH same directory",
+      metadata: { configuration: { backendId: "nova", modelId: null, mode: "build" }, binding: sshBinding("/srv/remote-a") },
+      initialInput: { blocks: [{ id: "text", type: "text", text: "Inherit" }] },
+    });
+    const sameDirPrepared = (await repository.prepare(sameDir.id, "ssh-inherit-worker"))!;
+    const sameDirCheckpoint = (await repository.load(claimOf(sameDirPrepared))).checkpoint;
+    assert.ok(sameDirCheckpoint.approvals.includes("write_file"));
+
+    const otherDir = await conversationRepository.create({
+      ownerUserId: owner, mode: "chat", projectId: null, title: "SSH other directory",
+      metadata: { configuration: { backendId: "nova", modelId: null, mode: "build" }, binding: sshBinding("/srv/remote-b") },
+      initialInput: { blocks: [{ id: "text", type: "text", text: "Outside" }] },
+    });
+    const otherDirPrepared = (await repository.prepare(otherDir.id, "ssh-outsider-worker"))!;
+    const otherDirCheckpoint = (await repository.load(claimOf(otherDirPrepared))).checkpoint;
+    assert.equal(otherDirCheckpoint.approvals.includes("write_file"), false);
+
+    await repository.cancel(claim.id, owner);
+    await repository.cancel(sameDirPrepared.run.id, owner);
+    await repository.cancel(otherDirPrepared.run.id, owner);
+  });
+  await t.test("allow-always without a workspace binding stores a user-level grant under the chat workspace", async () => {
+    const chatMetadata: ConversationMetadata = { configuration: { backendId: "nova", modelId: null, mode: "build" } };
+    const grantor = await conversationRepository.create({
+      ownerUserId: owner, mode: "chat", projectId: null, title: "User grant",
+      metadata: chatMetadata,
+      initialInput: { blocks: [{ id: "text", type: "text", text: "Grant" }] },
+    });
+    const claim = claimOf((await repository.prepare(grantor.id, "user-grant-worker"))!);
+    await repository.requestInteraction(claim, {
+      id: "user-approval", revision: 1, state: "pending", kind: "approval",
+      callId: randomUUID(), toolName: "grep", args: { pattern: "x" }, risk: "read",
+      allowedScopes: ["once", "session"],
+    });
+    await repository.respond(claim.id, "user-approval", owner, 1, {
+      kind: "approval", decision: "allow", scope: "session",
+    });
+    const [grant] = await db
+      .select()
+      .from(toolApprovals)
+      .where(and(eq(toolApprovals.ownerUserId, owner), eq(toolApprovals.workspace, "chat")));
+    assert.deepEqual(grant?.names, ["grep"]);
+
+    const sibling = await conversationRepository.create({
+      ownerUserId: owner, mode: "chat", projectId: null, title: "User inherit",
+      metadata: chatMetadata,
+      initialInput: { blocks: [{ id: "text", type: "text", text: "Inherit" }] },
+    });
+    const siblingPrepared = (await repository.prepare(sibling.id, "user-inherit-worker"))!;
+    const siblingCheckpoint = (await repository.load(claimOf(siblingPrepared))).checkpoint;
+    assert.ok(siblingCheckpoint.approvals.includes("grep"));
+
+    // 用户级 grant 不外溢到绑定 workspace 的对话：绑定对话只查自己的 workspace 键。
+    const bound = await conversationRepository.create({
+      ownerUserId: owner, mode: "chat", projectId: null, title: "Bound ignores user grant",
+      metadata: {
+        ...chatMetadata,
+        binding: {
+          id: randomUUID(), revision: 1, runnerId: randomUUID(), workspaceId: "isolated-workspace",
+          canonicalCwd: "/srv/isolated", instructions: {},
+        },
+      },
+      initialInput: { blocks: [{ id: "text", type: "text", text: "Isolated" }] },
+    });
+    const boundPrepared = (await repository.prepare(bound.id, "bound-worker"))!;
+    const boundCheckpoint = (await repository.load(claimOf(boundPrepared))).checkpoint;
+    assert.equal(boundCheckpoint.approvals.includes("grep"), false);
+
+    await repository.cancel(claim.id, owner);
+    await repository.cancel(siblingPrepared.run.id, owner);
+    await repository.cancel(boundPrepared.run.id, owner);
+  });
   await t.test("switching a waiting run to Auto preserves tool calls from unapplied session commits", async () => {
     const conversation = await newConversation();
     const runId = newProductId("run");

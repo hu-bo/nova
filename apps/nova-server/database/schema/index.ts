@@ -20,3 +20,4 @@ export { skills } from "./skill.table.js";
 export { skillUsers } from "./skill-user.table.js";
 export { skillVersions } from "./skill-version.table.js";
 export { runArtifacts } from "./run-artifact.table.js";
+export { toolApprovals } from "./tool-approval.table.js";
