@@ -59,11 +59,13 @@ export function reduceRunState(state: RunState, event: ProductEvent): RunState {
     const next = applyEvent(state.data, event);
     if (next === state.data) return state;
     let startingInput = state.startingInput;
+    // 排队输入转为消息块的瞬间就挂上 messageId：OpenCode 后端的 input.consumed 要到 Run 末尾才到，
+    // 若只认 message.committed，Run 全程会同时渲染预览块与真实块，同一条 query 显示两次。
     if (
       startingInput &&
       !startingInput.messageId &&
-      event.type === 'message.committed' &&
-      event.payload.message.role === 'user' &&
+      (event.type === "message.started" || event.type === "message.committed") &&
+      event.payload.message.role === "user" &&
       event.payload.message.runId === next.run?.id
     )
       startingInput = { ...startingInput, messageId: event.payload.message.id };

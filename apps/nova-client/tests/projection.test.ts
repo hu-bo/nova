@@ -4,6 +4,7 @@ import {
   initialProjection,
   reduceRunEvent,
   messageView,
+  type RunProjection,
 } from '../src/features/runs/run-event-reducer';
 import { conversationId, event, message, snapshot } from './fixtures';
 describe('shared projection in the chat view', () => {
@@ -39,6 +40,48 @@ describe('shared projection in the chat view', () => {
     );
     expect(state.pendingInputs).toEqual([input]);
     expect(state.messages).toHaveLength(1);
+  });
+
+  it('shows a queued query once while its own run streams (OpenCode input.consumed at run end)', () => {
+    const firstUser = {
+      ...message,
+      id: 'user-1',
+      role: 'user' as const,
+      state: 'completed' as const,
+      blocks: [{ id: 't1', type: 'text' as const, text: '第一条' }],
+    };
+    const queued: QueuedInput = {
+      id: 'input-2',
+      state: 'queued',
+      input: { mode: 'next_run', blocks: [{ id: 't2', type: 'text' as const, text: '第二条' }] },
+    };
+    const startedUser = {
+      ...message,
+      runId: 'run-2',
+      id: 'user-2',
+      sequence: '4',
+      role: 'user' as const,
+      state: 'streaming' as const,
+      blocks: queued.input.blocks,
+    };
+    const countSecond = (state: RunProjection) =>
+      state.messages.filter((item) => item.blocks.some((block) => block.type === 'text' && block.text === '第二条'))
+        .length;
+    let base = initialProjection(snapshot({ run: { id: 'run-1', state: 'running' }, messages: [firstUser] }));
+    base = reduceRunEvent(base, event('input.queued', 1, { input: queued }));
+    expect(base.pendingInputs).toEqual([queued]);
+    base = reduceRunEvent(base, event('run.changed', 2, { run: { id: 'run-1', state: 'succeeded' } }));
+    base = reduceRunEvent(base, event('run.changed', 3, { run: { id: 'run-2', state: 'running' } }));
+    // OpenCode 后端把 input.consumed 推迟到 Run 末尾；Run 开始时只有 message.started，
+    // 投影必须在此刻把排队输入移出队列，否则预览块与真实消息块同时出现，同一条 query 显示两次。
+    base = reduceRunEvent(base, event('message.started', 4, { message: startedUser }));
+    expect(base.pendingInputs).toEqual([]);
+    expect(countSecond(base)).toBe(1);
+    base = reduceRunEvent(
+      base,
+      event('input.consumed', 5, { input: { ...queued, state: 'consumed', runId: 'run-2', messageId: 'user-2' } }),
+    );
+    expect(countSecond(base)).toBe(1);
   });
 
   it('keeps the starting message out of the queue through run startup and snapshot refresh', () => {
