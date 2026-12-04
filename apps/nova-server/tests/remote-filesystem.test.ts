@@ -208,6 +208,60 @@ test("SSH browsing and attachments can leave the configured work directory", asy
     await assert.rejects(service.files(row.id, "owner", "/etc/\0config"), { code: "VALIDATION_ERROR" });
   });
 
+  await t.test("writes managed files under the home resolved from the SFTP start directory", async (subtest) => {
+    // OpenSSH 的 REALPATH 不展开 "~"（会返回 "<home>/~" 字面量路径）；托管写必须以 "." 解析主目录，
+    // 否则配置会落到 /root/~/.config/... 这种 OpenCode 永远不会读的位置。
+    const dirs = new Set(["/", "/home"]);
+    const files = new Map<string, string>();
+    const buffers = new Map<string, string>();
+    const sftp = {
+      realpath(path: string, callback: (error: Error | null, value?: string) => void) {
+        const canonical = path === "." ? "/home" : path;
+        if (dirs.has(canonical) || files.has(canonical)) callback(null, canonical);
+        else callback(new Error("not found"));
+      },
+      mkdir(path: string, callback: (error: Error | null) => void) {
+        if (dirs.has(path)) {
+          callback(Object.assign(new Error("exists"), { code: 4 }));
+          return;
+        }
+        dirs.add(path);
+        callback(null);
+      },
+      stat(path: string, callback: (error: Error | null, value?: unknown) => void) {
+        if (dirs.has(path)) callback(null, { isDirectory: () => true, isFile: () => false });
+        else if (files.has(path)) callback(null, { isDirectory: () => false, isFile: () => true, mode: 0o600 });
+        else callback(new Error("not found"));
+      },
+      lstat(path: string, callback: (error: Error | null, value?: unknown) => void) {
+        if (files.has(path)) {
+          callback(null, { isFile: () => true, mode: 0o600 });
+          return;
+        }
+        callback(Object.assign(new Error("missing"), { code: 2 }));
+      },
+      createWriteStream(path: string) {
+        const stream = new PassThrough();
+        const chunks: Buffer[] = [];
+        stream.on("data", (chunk: Buffer) => chunks.push(chunk));
+        stream.once("end", () => buffers.set(path, Buffer.concat(chunks).toString()));
+        return stream;
+      },
+      rename(source: string, target: string, callback: (error: Error | null) => void) {
+        files.set(target, buffers.get(source) ?? "");
+        callback(null);
+      },
+    } as unknown as SFTPWrapper;
+    subtest.mock.method(Client.prototype, "sftp", (callback: (error: undefined, value: SFTPWrapper) => void) =>
+      callback(undefined, sftp),
+    );
+    await service.writeManagedFile(row.id, "owner", ".config/opencode/opencode.json", '{"model":"nova"}\n');
+    assert.equal(files.get("/home/.config/opencode/opencode.json"), '{"model":"nova"}\n');
+    assert.ok(dirs.has("/home/.config/opencode"));
+    await assert.rejects(service.writeManagedFile(row.id, "owner", "/etc/passwd", "x"), { code: "VALIDATION_ERROR" });
+    await assert.rejects(service.writeManagedFile(row.id, "owner", "../escape.json", "x"), { code: "VALIDATION_ERROR" });
+  });
+
   await t.test("uses the selected absolute project directory while retaining relative tool paths", async () => {
     const context = await sshToolContext(service, row.id, "owner", "/etc", new AbortController().signal, "op-1");
     assert.equal(context.cwd, "/etc");

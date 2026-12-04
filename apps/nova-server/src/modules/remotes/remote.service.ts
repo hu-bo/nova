@@ -167,8 +167,9 @@ export class RemoteConnectionService {
     return withSftp(
       this.credentials(row),
       async (sftp) => {
+        // OpenSSH 的 SFTP REALPATH 不展开 "~"（会按字面量拼到 home 下）；sftp-server 的初始目录就是用户主目录，用 "." 解析。
         const home = await new Promise<string>((resolve, reject) =>
-          sftp.realpath("~", (error, value) =>
+          sftp.realpath(".", (error, value) =>
             error
               ? reject(new DomainError("CONFLICT", "Could not resolve the remote home directory"))
               : resolve(value),
