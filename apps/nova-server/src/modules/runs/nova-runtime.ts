@@ -15,7 +15,7 @@ import { specAcceptanceCriteria } from "@nova/agent-ui-contracts/spec";
 import { createCodingHarness, type CodingHarness } from "@nova/coding-harness";
 import { sessionCheckpointPolicyPlugin } from "@nnova/harness/plugins/session-checkpoint-policy";
 import { toolLoopDetectionPlugin } from "@nnova/harness/plugins/tool-loop-detection";
-import { createRemoteTools, createSpecTools, createArtifactPublishTool, specSkill } from "@nova/tools/harness";
+import { createRemoteTools, createSpecTools, createArtifactPublishTool, createWebSearchTool, specSkill, type WebSearchConfig } from "@nova/tools/harness";
 import { skillsPlugin } from "@nnova/harness/plugins/skills";
 import { z } from "zod";
 import { DomainError } from "../../shared/domain-error.js";
@@ -143,6 +143,8 @@ export class NovaRuntime implements RuntimeAdapter {
       localResources: RunnerLocalResources;
       /** 产物发布服务（P1-D1）；未配置存储时不注入，Plan 模式不安装工具。 */
       artifacts?: ArtifactService;
+      /** 联网搜索凭据（Tavily）；未配置 TAVILY_API_KEY 时不注入，不安装工具。 */
+      webSearch?: WebSearchConfig;
       uploads: UploadStorage;
       logger: FastifyBaseLogger;
     },
@@ -306,6 +308,10 @@ export class NovaRuntime implements RuntimeAdapter {
         },
       }),
     );
+    // 联网搜索（宿主侧）：配置了凭据且有工作区时安装；Tavily 调用封装在工具内，从本进程发出，Runner 不接触密钥。
+    // effects=external-job：Plan 模式由 toolModeDecision 拒绝，Build 逐次审批，Auto 放行。
+    // 安装在 disallowTools 过滤之前：本地 Agent 快照可禁用该能力（红线 1）。
+    if (this.deps.webSearch && hasWorkspace) tools.push(...createWebSearchTool(this.deps.webSearch));
     // 本地 Agent 快照的工具限制只缩小宿主能力（红线 1）；从实际工具集中移除被禁工具。
     if (pinnedProfile && "source" in pinnedProfile && pinnedProfile.disallowTools?.length) {
       const disallowed = new Set(pinnedProfile.disallowTools);

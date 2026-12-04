@@ -31,6 +31,7 @@ import { createUserModelProfilesService, modelConfigAdminModule, userModelProfil
 import { remotesModule } from "./modules/remotes/index.js";
 import { specsModule } from "./modules/specs/index.js";
 import { skillsModule, SkillService, createSkillRepository } from "./modules/skills/index.js";
+import type { WebSearchConfig } from "@nova/tools/harness";
 import { databasePlugin } from "./plugins/database.js";
 import { registerErrorHandlers } from "./plugins/errors.js";
 import { registerOpenApi } from "./plugins/openapi.js";
@@ -148,6 +149,11 @@ export async function buildApp(config: AppConfig, options: { exportMode?: boolea
         )
       : disabledArtifactStorage();
     const artifactService = createArtifactService(app.db, artifactStorage);
+    // 联网搜索为可选能力：未配置 TAVILY_API_KEY 时为 undefined，工作区 Run 不安装 web_search 工具。
+    // Tavily 调用封装在 @nova/tools 的 web_search 工具内，这里只注入凭据与超时。
+    const webSearch: WebSearchConfig | undefined = config.TAVILY_API_KEY
+      ? { apiKey: config.TAVILY_API_KEY, timeoutMs: config.TAVILY_TIMEOUT_MS }
+      : undefined;
     if (!options.exportMode && (config.ROLE === "all" || config.ROLE === "worker"))
       startConversationExecution(
         app,
@@ -155,6 +161,7 @@ export async function buildApp(config: AppConfig, options: { exportMode?: boolea
         createEventRetentionService(app.db, createConversationEventHeads(app.db)),
         uploadStorage,
         artifactService,
+        webSearch,
       );
     if (config.ROLE !== "worker") {
       await app.register(healthModule);

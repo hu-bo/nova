@@ -9,6 +9,7 @@ import type { RunnerConnections } from "../runners/index.js";
 import type { RunnerLocalResources } from "../runners/index.js";
 import type { UploadStorage } from "../attachments/index.js";
 import type { ArtifactService } from "../artifacts/index.js";
+import type { WebSearchConfig } from "@nova/tools/harness";
 import { DomainError } from "../../shared/domain-error.js";
 import type { RunClaim } from "./run.repository.js";
 import { createRunService, type RunService } from "./run.service.js";
@@ -32,6 +33,8 @@ export class ConversationExecutor {
       localResources: RunnerLocalResources;
       /** 产物服务（P1）：交付结算判定；未配置存储时不注入。 */
       artifacts?: ArtifactService | undefined;
+      /** 联网搜索凭据：随 deps 透传给 NovaRuntime 安装 web_search（Tavily 调用封装在工具内）；未配置时不注入。 */
+      webSearch?: WebSearchConfig | undefined;
       uploads: UploadStorage;
       logger: FastifyBaseLogger;
     },

@@ -10,12 +10,14 @@ import { ConversationExecutor } from "./conversation-executor.js";
 import { createRunnerReader } from "../runners/index.js";
 import type { UploadStorage } from "../attachments/index.js";
 import type { ArtifactService } from "../artifacts/index.js";
+import type { WebSearchConfig } from "@nova/tools/harness";
 export function startConversationExecution(
   app: FastifyInstance,
   config: AppConfig,
   eventRetention: Pick<EventRetentionService, "retain">,
   uploads: UploadStorage,
   artifacts?: ArtifactService,
+  webSearch?: WebSearchConfig,
 ) {
   const executor = new ConversationExecutor({
     db: app.db,
@@ -26,6 +28,7 @@ export function startConversationExecution(
     runnerReader: createRunnerReader(app.db),
     localResources: app.localResources,
     artifacts,
+    webSearch,
     uploads,
     logger: app.log,
   });

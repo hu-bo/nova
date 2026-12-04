@@ -22,6 +22,10 @@ const environmentSchema = z
     MINIO_ACCESS_KEY: z.string().min(1).optional(),
     MINIO_SECRET_KEY: z.string().min(1).optional(),
     MINIO_BUCKET: z.string().trim().min(1).default("nova-attachments"),
+    // Optional web search: with a key set, workspace Runs get the host-side web_search tool.
+    // Queries are sent to Tavily from this process; Runners and models never see the key.
+    TAVILY_API_KEY: z.string().trim().min(1).optional(),
+    TAVILY_TIMEOUT_MS: z.coerce.number().int().positive().max(60_000).default(25_000),
     // 32-byte hex key for AES-256-GCM encryption of stored model, SSH and Runner credentials.
     MODEL_CONFIG_ENCRYPTION_KEY: z
       .string()
