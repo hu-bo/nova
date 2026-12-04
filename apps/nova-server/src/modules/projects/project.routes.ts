@@ -15,6 +15,7 @@ import {
 } from "./project.schema.js";
 import type { ProjectService } from "./project.service.js";
 import type { ProjectBindingService } from "./project-binding.service.js";
+import type { ProjectOpenCodeModelsService } from "./project-opencode-models.service.js";
 import { bindingSchema, bindProjectBodySchema } from "./project-binding.schema.js";
 
 const responseProject = (project: {
@@ -45,6 +46,7 @@ export async function projectRoutes(
   app: FastifyInstance,
   service: ProjectService,
   bindings: ProjectBindingService,
+  openCodeModels: ProjectOpenCodeModelsService,
 ): Promise<void> {
   const typed = app.withTypeProvider<ZodTypeProvider>();
   typed.get(
@@ -75,6 +77,29 @@ export async function projectRoutes(
     },
     async (request) =>
       success(await bindings.bind(request.params.id, requirePrincipal(request).localUserId, request.body)),
+  );
+  typed.put(
+    "/:id/opencode/models",
+    {
+      schema: {
+        operationId: "syncProjectOpenCodeModels",
+        tags: ["projects"],
+        params: projectParamsSchema,
+        body: z.object({ modelId: z.string().uuid().nullable() }).strict(),
+        response: {
+          200: okEnvelope(z.object({ modelId: z.string().uuid().nullable() })),
+          ...errorResponses(400, 401, 404, 409),
+        },
+      },
+    },
+    async (request) =>
+      success(
+        await openCodeModels.syncModel(
+          request.params.id,
+          requirePrincipal(request).localUserId,
+          request.body.modelId,
+        ),
+      ),
   );
   typed.get(
     "/",

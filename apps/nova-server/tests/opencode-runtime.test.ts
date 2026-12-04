@@ -127,7 +127,9 @@ test("OpenCode ACP: prompt fencing, two turns, permissions, loss recovery, cance
     remotes: {
       execute: async () => { throw new Error("Unexpected SSH command"); },
       withCommand: async () => { throw new Error("Unexpected SSH command"); },
+      writeManagedFile: async () => { throw new Error("Unexpected SSH write"); },
     },
+    models: { listCredentialCatalog: async () => [] },
     repository: {
       load: async () => ({ checkpoint: structuredClone(checkpoint), revision, projection: snapshot }),
       interactionResponse: async (): Promise<InteractionResponse | undefined> => {
@@ -297,6 +299,9 @@ test("OpenCode ACP: prompt fencing, two turns, permissions, loss recovery, cance
         withCommand: async () => {
           throw new Error("Missing OpenCode must not start ACP");
         },
+        writeManagedFile: async () => {
+          throw new Error("Missing OpenCode must not receive the model catalog");
+        },
       },
     });
     try {
@@ -332,6 +337,9 @@ test("OpenCode ACP: prompt fencing, two turns, permissions, loss recovery, cance
         withCommand: async () => {
           throw new Error("OpenCode V1 must not start ACP");
         },
+        writeManagedFile: async () => {
+          throw new Error("OpenCode V1 must not receive the model catalog");
+        },
       },
     });
     try {
@@ -344,6 +352,7 @@ test("OpenCode ACP: prompt fencing, two turns, permissions, loss recovery, cance
   });
   await t.test("executes ACP through the bound SSH stream without a local workspace mapping", async () => {
     start("ssh-stream");
+    const managedFiles: Array<{ id: string; owner: string; path: string; content: string }> = [];
     const adapter = new OpenCodeRuntime({
       ...dependencies,
       prepared: {
@@ -363,6 +372,9 @@ test("OpenCode ACP: prompt fencing, two turns, permissions, loss recovery, cance
       },
       remotes: {
         execute: async () => ({ exitCode: 0, stdout: "opencode v2.4.4\n", stderr: "", truncated: false }),
+        writeManagedFile: async (id, owner, path, content) => {
+          managedFiles.push({ id, owner, path, content });
+        },
         withCommand: async (id, owner, cwd, executable, args, operation) => {
           assert.deepEqual([id, owner, cwd, executable, args], ["remote", "owner", "/project", "opencode", ["acp"]]);
           const child = spawn(process.execPath, [fixture], { cwd: root, stdio: "pipe", windowsHide: true });
@@ -389,6 +401,101 @@ test("OpenCode ACP: prompt fencing, two turns, permissions, loss recovery, cance
     } finally {
       await adapter.dispose();
     }
+    // 空目录也要下发（清掉执行机残留），且旧会话的 free-form 模型引用原样透传给会话校验。
+    assert.deepEqual(managedFiles.map((file) => [file.id, file.owner, file.path]), [
+      ["remote", "owner", ".config/opencode/opencode.json"],
+    ]);
+    assert.equal(JSON.parse(managedFiles[0]!.content).model, undefined);
+  });
+  await t.test("distributes the Nova catalog and maps the model row id to the OpenCode reference", async () => {
+    start("ssh-model-map", true);
+    await rm(join(root, "config.json"), { force: true });
+    const providerId = randomUUID();
+    const modelId = randomUUID();
+    const ref = `nova-${providerId}/${modelId}`;
+    checkpoint.configuration = configurationSchema.parse({ backendId: "opencode", modelId });
+    const adapter = new OpenCodeRuntime({
+      ...dependencies,
+      prepared: {
+        ...dependencies.prepared,
+        binding: {
+          ...binding,
+          runnerId: null,
+          remoteConnectionId: "remote",
+          workspaceId: "ssh:remote",
+          canonicalCwd: "/project",
+        },
+      },
+      runnerReader: {
+        readWorkspace: async () => {
+          throw new Error("SSH must not read a Runner");
+        },
+      },
+      models: {
+        listCredentialCatalog: async (owner) => {
+          assert.equal(owner, "owner");
+          return [
+            {
+              modelId,
+              upstreamName: "qwen-coder",
+              contextWindow: 131_072,
+              maxOutput: 16_384,
+              supportsTools: true,
+              supportsImages: false,
+              provider: {
+                id: providerId,
+                name: "Nova 网关",
+                connectionType: "openai-compatible",
+                baseUrl: "https://gateway.example/v1",
+                credential: "sk-downloaded",
+              },
+            },
+          ];
+        },
+      },
+      remotes: {
+        execute: async () => ({ exitCode: 0, stdout: "opencode v2.4.4\n", stderr: "", truncated: false }),
+        writeManagedFile: async (_id, _owner, _path, content) => {
+          const config = JSON.parse(content) as { model: string; providers: Record<string, never> };
+          assert.equal(config.model, ref);
+          assert.deepEqual(Object.keys(config.providers), ["nova-" + providerId]);
+        },
+        withCommand: async (_id, _owner, _cwd, _executable, _args, operation) => {
+          const child = spawn(process.execPath, [fixture], {
+            cwd: root,
+            stdio: "pipe",
+            windowsHide: true,
+            env: { ...process.env, NOVA_TEST_ACP_MODEL: ref },
+          });
+          const stream = Object.assign(Duplex.from({ readable: child.stdout, writable: child.stdin }), {
+            stderr: child.stderr,
+            close: () => {
+              child.kill();
+            },
+          });
+          try {
+            return await operation(stream as ClientChannel, root);
+          } finally {
+            child.kill();
+          }
+        },
+      },
+    });
+    try {
+      assert.deepEqual(await adapter.execute(command("Map model"), context), { kind: "completed", state: "succeeded" });
+    } finally {
+      await adapter.dispose();
+    }
+    // 会话按映射后的引用切换模型，而不是 Nova 行 ID。
+    const sets = (await readFile(join(root, "config.json"), "utf8"))
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as { configId: string; value: string });
+    assert.deepEqual(sets.find((item) => item.configId === "model"), {
+      sessionId: "session",
+      configId: "model",
+      value: ref,
+    });
   });
   await t.test("cancels while waiting for permission and requires confirmation", async () => {
     start("cancel", true);

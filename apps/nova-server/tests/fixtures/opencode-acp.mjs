@@ -1,13 +1,15 @@
 import { createInterface } from "node:readline";
 import { readFile, writeFile, appendFile } from "node:fs/promises";
 const scenario = process.argv[2] ?? "normal";
+// 模型选项可由测试注入，用于断言 Nova 模型行 ID 映射后的 OpenCode 引用。
+const modelOption = process.env.NOVA_TEST_ACP_MODEL ?? "mock/model";
 const send = (value) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...value }) + "\n");
 const reply = (id, result) => send({ id, result });
 const update = (update) => send({ method: "session/update", params: { sessionId: "session", update } });
 const session = {
   sessionId: "session",
   configOptions: [
-    { id: "model", category: "model", options: [{ group: "mock", options: [{ value: "mock/model" }] }] },
+    { id: "model", category: "model", options: [{ group: "mock", options: [{ value: modelOption }] }] },
     { id: "mode", category: "mode", options: [{ value: "build" }] },
   ],
 };
@@ -51,7 +53,10 @@ createInterface({ input: process.stdin }).on("line", async (line) => {
     for (const item of transcript) update(item);
     return reply(frame.id, session);
   }
-  if (frame.method === "session/set_config_option") return reply(frame.id, {});
+  if (frame.method === "session/set_config_option") {
+    await appendFile("config.json", JSON.stringify(frame.params) + "\n");
+    return reply(frame.id, {});
+  }
   if (frame.method === "session/prompt") {
     promptId = frame.id;
     await appendFile("submissions.jsonl", JSON.stringify(frame.params) + "\n");

@@ -37,6 +37,7 @@ import {
 } from '@/features/skills';
 import { summariseRunnerFiles } from '@/api/generated/runners';
 import { summariseRemoteFiles } from '@/api/generated/remotes';
+import { syncProjectOpenCodeModels } from '@/api/generated/projects';
 import type {
   GetConversationSnapshot200,
   GetProjectBinding200,
@@ -194,9 +195,6 @@ export function useConversationComposer(options: ConversationComposerOptions) {
   const { identity } = useIdentity();
   const backendId = mode === 'project' ? projectBackendId(binding) : (runtime?.backendId ?? 'nova');
   const openCode = backendId === 'opencode';
-  const [openCodeModel, setOpenCodeModel] = useState(
-    runtime?.backendId === 'opencode' ? (runtime.modelId ?? '') : '',
-  );
   const [selectedSkill, setSelectedSkill] = useState<SkillSelection | null>(
     options.initialSkill ?? null,
   );
@@ -398,6 +396,18 @@ export function useConversationComposer(options: ConversationComposerOptions) {
   function changeModel(id: string) {
     modelStore.set(id);
     setStoredProfileId(id);
+    // SSH/OpenCode：切换即下发 Nova 目录到执行机，远程默认模型与界面保持一致；执行前还会再同步一次防漂移。
+    if (openCode && projectId)
+      void (async () => {
+        const modelId = await modelSettings.resolveModelId(id);
+        await syncProjectOpenCodeModels(projectId, { modelId });
+      })().catch((error: unknown) =>
+        setError(
+          error instanceof ApiError
+            ? error
+            : new ApiError(502, 'OPENCODE_MODEL_SYNC_FAILED', '模型配置下发失败，执行前会自动重试。'),
+        ),
+      );
   }
   function changeReasoning(value: string) {
     reasoningStore.set(value);
@@ -605,9 +615,7 @@ export function useConversationComposer(options: ConversationComposerOptions) {
         backendId,
         ...(!openCode && executionBudget ? { budget: executionBudget } : {}),
         ...(agentProfileConfig ? { agentProfile: agentProfileConfig } : {}),
-        modelId: openCode
-          ? openCodeModel.trim() || null
-          : await modelSettings.resolveModelId(profileId),
+        modelId: await modelSettings.resolveModelId(profileId),
         reasoningEffort:
           !openCode && profile?.thinkingLevels.includes(requestedEffort as ModelThinkingLevel)
             ? (requestedEffort as ModelThinkingLevel)
@@ -859,7 +867,7 @@ export function useConversationComposer(options: ConversationComposerOptions) {
         if (entry.status === 'ready' && !ids.has(entry.id)) uploads.remove(entry.id);
     },
     ...(!chatAgent && !openCode ? { onAttachmentButtonClick: addAttachment } : {}),
-    models: openCode ? [] : modelOptions,
+    models: modelOptions,
     model: modelProfileId,
     onModelChange: changeModel,
     reasoningEfforts: openCode ? [] : reasoningEfforts,
@@ -893,8 +901,6 @@ export function useConversationComposer(options: ConversationComposerOptions) {
   return {
     backendId,
     openCode,
-    openCodeModel,
-    setOpenCodeModel,
     chatAgent,
     selectedSkill,
     setSelectedSkill,

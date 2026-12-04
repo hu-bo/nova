@@ -19,6 +19,10 @@ const mocks = vi.hoisted(() => ({
   summary: vi.fn(),
   listSkills: vi.fn(),
   listAgents: vi.fn(),
+  syncModels: vi.fn(),
+}));
+vi.mock('@/api/generated/projects', () => ({
+  syncProjectOpenCodeModels: mocks.syncModels,
 }));
 vi.mock('@/api/generated/remotes', () => ({
   listRemoteConnections: async () => ({
@@ -202,10 +206,12 @@ afterEach(() => {
   mocks.steer.mockReset();
   mocks.directory.mockReset();
   mocks.summary.mockReset();
+  mocks.syncModels.mockReset();
 });
 describe('SSH filesystem selection', () => {
-  it('creates OpenCode projects with upstream models and the server skill admission context', async () => {
+  it('creates OpenCode projects with Nova catalog models and the server skill admission context', async () => {
     mocks.create.mockResolvedValue({ id: 'opencode' });
+    mocks.syncModels.mockResolvedValue({ modelId: '00000000-0000-4000-8000-000000000005' });
     const draft = mount({
       mode: 'project',
       projectId: 'project-1',
@@ -219,7 +225,15 @@ describe('SSH filesystem selection', () => {
         instructions: {},
       },
     });
-    act(() => draft.result.current.setOpenCodeModel('provider/model'));
+    // SSH/OpenCode 会话用 Nova 模型下拉；切换即下发目录，提交携带 Nova 模型行 ID（服务端映射为 OpenCode 引用）。
+    await act(async () => {
+      draft.result.current.changeModel('server:model');
+    });
+    await waitFor(() =>
+      expect(mocks.syncModels).toHaveBeenCalledWith('project-1', {
+        modelId: '00000000-0000-4000-8000-000000000005',
+      }),
+    );
     await waitFor(() =>
       expect(mocks.listSkills).toHaveBeenCalledWith(
         expect.objectContaining({ backendId: 'opencode', mode: 'build' }),
@@ -235,7 +249,7 @@ describe('SSH filesystem selection', () => {
       expect.objectContaining({
         configuration: expect.objectContaining({
           backendId: 'opencode',
-          modelId: 'provider/model',
+          modelId: '00000000-0000-4000-8000-000000000005',
           mode: 'build',
         }),
       }),
@@ -245,7 +259,7 @@ describe('SSH filesystem selection', () => {
     });
     expect(mocks.create).toHaveBeenCalledTimes(1);
   });
-  it('keeps the bound backend and permits the OpenCode default model', async () => {
+  it('keeps the bound backend and submits the resolved Nova model id for OpenCode', async () => {
     mocks.append.mockResolvedValue({});
     const draft = mount({
       conversationId: 'existing',
@@ -267,7 +281,10 @@ describe('SSH filesystem selection', () => {
     });
     expect(mocks.append).toHaveBeenCalledWith(
       expect.objectContaining({
-        configuration: expect.objectContaining({ backendId: 'opencode', modelId: null }),
+        configuration: expect.objectContaining({
+          backendId: 'opencode',
+          modelId: '00000000-0000-4000-8000-000000000005',
+        }),
       }),
     );
   });

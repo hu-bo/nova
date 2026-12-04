@@ -1,11 +1,12 @@
 import { posix } from "node:path";
-import type { ClientChannel } from "ssh2";
+import type { ClientChannel, Stats } from "ssh2";
 import { DomainError } from "../../shared/domain-error.js";
 import { createCredentialCipher } from "../../shared/credential-cipher.js";
 import type { RemoteRepository, RemoteConnectionRow } from "./remote.repository.js";
 import type { RemoteConnectionInput, RemoteConnectionPatch } from "./remote.schema.js";
 import {
   canonicalRemotePath,
+  ensureRemoteDirectory,
   inspectRemoteRoot,
   readRemoteDirectory,
   summarizeRemoteFile,
@@ -146,6 +147,52 @@ export class RemoteConnectionService {
     return withSftp(
       this.credentials(row),
       async (sftp) => writeRemoteText(sftp, row.rootPath, path, content, expectedSha256),
+      signal,
+    );
+  }
+  /**
+   * 写 Nova 托管的远程配置文件：路径相对远程用户主目录（如 `.config/opencode/opencode.json`），
+   * 逐级创建父目录并整文件覆盖；新文件 0600，已存在的文件保留原权限。
+   */
+  async writeManagedFile(
+    id: string,
+    owner: string,
+    path: string,
+    content: string,
+    signal?: AbortSignal,
+  ) {
+    if (posix.isAbsolute(path) || path.split("/").includes("..") || /[\x00-\x1f]/.test(path))
+      throw new DomainError("VALIDATION_ERROR", "Managed file path must stay under the remote home");
+    const row = await this.requireVerified(id, owner);
+    return withSftp(
+      this.credentials(row),
+      async (sftp) => {
+        const home = await new Promise<string>((resolve, reject) =>
+          sftp.realpath("~", (error, value) =>
+            error
+              ? reject(new DomainError("CONFLICT", "Could not resolve the remote home directory"))
+              : resolve(value),
+          ),
+        );
+        const target = posix.join(home, path);
+        await ensureRemoteDirectory(sftp, posix.dirname(target));
+        const existing = await new Promise<Stats | null>((resolve, reject) =>
+          sftp.lstat(target, (error, value) => {
+            if (error && (error as Error & { code?: number }).code !== 2)
+              reject(new DomainError("CONFLICT", "Cannot inspect destination"));
+            else resolve(error ? null : value);
+          }),
+        );
+        if (existing && !existing.isFile())
+          throw new DomainError("FORBIDDEN", "Managed config destination must be a regular file");
+        return writeRemoteText(
+          sftp,
+          row.rootPath,
+          target,
+          content,
+          existing ? (await readRemoteText(sftp, target)).sha256 : undefined,
+        );
+      },
       signal,
     );
   }

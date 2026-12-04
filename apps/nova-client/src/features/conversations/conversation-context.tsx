@@ -27,11 +27,9 @@ export function ConversationContext({
         <dt className="whitespace-nowrap text-slate-500">模型</dt>
         <dd className="wrap-anywhere text-slate-700">
           <span className="font-medium">
-            {ctl.openCode
-              ? ctl.openCodeModel || '执行机默认模型'
-              : (model?.model ?? '尚未选择模型')}
+            {model?.model ?? (ctl.openCode ? '执行机默认模型' : '尚未选择模型')}
           </span>
-          {!ctl.openCode && model?.providerName && (
+          {model?.providerName && (
             <>
               {' '}
               <span className="text-slate-500">·&nbsp;{model.providerName}</span>

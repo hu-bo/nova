@@ -34,6 +34,8 @@ import type {
   GetProjectBinding200,
   ListProjects200,
   ListProjectsParams,
+  SyncProjectOpenCodeModels200,
+  SyncProjectOpenCodeModelsBody,
   UpdateProject200,
   UpdateProjectBody
 } from './projectsAPI.schemas';
@@ -264,6 +266,121 @@ export function useBindProjectEnvironment<TData = Awaited<ReturnType<typeof bind
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getBindProjectEnvironmentQueryOptions(id,bindProjectEnvironmentBody,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+export const getSyncProjectOpenCodeModelsUrl = (id: string,) => {
+
+
+
+
+  return `/api/projects/${id}/opencode/models`
+}
+
+export const syncProjectOpenCodeModels = async (id: string,
+    syncProjectOpenCodeModelsBody: SyncProjectOpenCodeModelsBody, options?: Parameters<typeof apiFetch>[1]): Promise<SyncProjectOpenCodeModels200> => {
+
+    const getHeaders = (h?: NonNullable<RequestInit['headers']>): Record<string, string | readonly string[]> => {
+    if (!h) return {};
+    if (h instanceof Headers) return Object.fromEntries(h.entries());
+    if (Symbol.iterator in h) {
+      return Object.fromEntries(
+        Array.from(h as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string]),
+      );
+    }
+    const headers: Record<string, string | readonly string[]> = {};
+    for (const [name, value] of Object.entries<string | readonly string[] | undefined>(h)) {
+      if (value !== undefined) headers[name] = value;
+    }
+    return headers;
+  };
+return apiFetch<SyncProjectOpenCodeModels200>(getSyncProjectOpenCodeModelsUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getHeaders(options?.headers) },
+    body: JSON.stringify(syncProjectOpenCodeModelsBody)
+  }
+);}
+
+
+
+
+
+export const getSyncProjectOpenCodeModelsQueryKey = (id: string,
+    syncProjectOpenCodeModelsBody?: BodyType<SyncProjectOpenCodeModelsBody>,) => {
+    return [
+    'PUT', `/api/projects/${id}/opencode/models`, syncProjectOpenCodeModelsBody
+    ] as const;
+    }
+
+
+export const getSyncProjectOpenCodeModelsQueryOptions = <TData = Awaited<ReturnType<typeof syncProjectOpenCodeModels>>, TError = ErrorType<void>>(id: string,
+    syncProjectOpenCodeModelsBody: BodyType<SyncProjectOpenCodeModelsBody>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof syncProjectOpenCodeModels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getSyncProjectOpenCodeModelsQueryKey(id,syncProjectOpenCodeModelsBody);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof syncProjectOpenCodeModels>>> = ({ signal }) => syncProjectOpenCodeModels(id,syncProjectOpenCodeModelsBody, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof syncProjectOpenCodeModels>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type SyncProjectOpenCodeModelsQueryResult = NonNullable<Awaited<ReturnType<typeof syncProjectOpenCodeModels>>>
+export type SyncProjectOpenCodeModelsQueryError = ErrorType<void>
+
+
+export function useSyncProjectOpenCodeModels<TData = Awaited<ReturnType<typeof syncProjectOpenCodeModels>>, TError = ErrorType<void>>(
+ id: string,
+    syncProjectOpenCodeModelsBody: BodyType<SyncProjectOpenCodeModelsBody>, options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof syncProjectOpenCodeModels>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof syncProjectOpenCodeModels>>,
+          TError,
+          Awaited<ReturnType<typeof syncProjectOpenCodeModels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useSyncProjectOpenCodeModels<TData = Awaited<ReturnType<typeof syncProjectOpenCodeModels>>, TError = ErrorType<void>>(
+ id: string,
+    syncProjectOpenCodeModelsBody: BodyType<SyncProjectOpenCodeModelsBody>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof syncProjectOpenCodeModels>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof syncProjectOpenCodeModels>>,
+          TError,
+          Awaited<ReturnType<typeof syncProjectOpenCodeModels>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+export function useSyncProjectOpenCodeModels<TData = Awaited<ReturnType<typeof syncProjectOpenCodeModels>>, TError = ErrorType<void>>(
+ id: string,
+    syncProjectOpenCodeModelsBody: BodyType<SyncProjectOpenCodeModelsBody>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof syncProjectOpenCodeModels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+
+export function useSyncProjectOpenCodeModels<TData = Awaited<ReturnType<typeof syncProjectOpenCodeModels>>, TError = ErrorType<void>>(
+ id: string,
+    syncProjectOpenCodeModelsBody: BodyType<SyncProjectOpenCodeModelsBody>, options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof syncProjectOpenCodeModels>>, TError, TData>>, request?: SecondParameter<typeof apiFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getSyncProjectOpenCodeModelsQueryOptions(id,syncProjectOpenCodeModelsBody,options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

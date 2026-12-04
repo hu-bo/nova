@@ -23,7 +23,7 @@ import type { ArtifactService } from "../artifacts/index.js";
 type ConversationDependencies = {
   repository: ConversationRepository;
   bindings: Pick<ProjectBindingService, "get">;
-  models: Pick<UserModelProfilesService, "validateSelection">;
+  models: Pick<UserModelProfilesService, "validateSelection" | "listCredentialCatalog">;
   remotes: Pick<RemoteConnectionService, "getEnvironment">;
   runnerConnections: Pick<RunnerConnections, "isOnline">;
   runnerReader: Pick<RunnerReader, "readWorkspace">;
@@ -261,6 +261,12 @@ export class ConversationService {
       throw new DomainError("VALIDATION_ERROR", "Backend is not registered");
     if (configuration.backendId === "nova")
       await models.validateSelection(configuration.modelId, owner, configuration.reasoningEffort ?? null);
+    // SSH 绑定的 OpenCode 会话完全依赖下发的 Nova 目录；目录为空时提前拒绝，避免执行期才报模型不可用。
+    if (configuration.backendId === "opencode" && configuration.remoteConnectionId)
+      if (!(await models.listCredentialCatalog(owner)).length)
+        throw new DomainError("CONFLICT", "Configure a model with credentials before running OpenCode", {
+          reason: "MODEL_REQUIRED",
+        });
     if (configuration.remoteConnectionId) await remotes.getEnvironment(configuration.remoteConnectionId, owner);
   }
   private async validateBlocks(

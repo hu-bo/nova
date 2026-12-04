@@ -138,6 +138,26 @@ export async function readRemoteDirectory(sftp: SFTPWrapper, path: string): Prom
     ),
   );
 }
+/** 逐级创建目录；已存在的目录跳过，存在同名非目录项时报冲突。 */
+export async function ensureRemoteDirectory(sftp: SFTPWrapper, directory: string): Promise<void> {
+  let current = "/";
+  for (const part of directory.split("/").filter(Boolean)) {
+    current = posix.join(current, part);
+    await new Promise<void>((resolve, reject) =>
+      sftp.mkdir(current, (error) => {
+        if (!error) {
+          resolve();
+          return;
+        }
+        sftp.stat(current, (statError, attrs) =>
+          !statError && attrs?.isDirectory()
+            ? resolve()
+            : reject(new DomainError("CONFLICT", "Remote directory is unavailable")),
+        );
+      }),
+    );
+  }
+}
 export async function summarizeRemoteFile(sftp: SFTPWrapper, path: string) {
   const stat = await new Promise<Stats>((resolve, reject) =>
     sftp.stat(path, (error, attrs) =>

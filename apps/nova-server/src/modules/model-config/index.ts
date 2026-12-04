@@ -10,6 +10,7 @@ export {
   createUserModelProfilesService,
   userModelProfilesModule,
   UserModelProfilesService,
+  type CredentialCatalogEntry,
 } from "./user-model-profiles.js";
 export type ModelConfigAdminOptions = { encryptionKey?: string };
 export function createModelConfigService(db: Database, encryptionKey?: string) {

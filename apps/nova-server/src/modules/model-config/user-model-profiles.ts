@@ -17,6 +17,7 @@ import {
   modelParametersSchema,
   modelVariantsSchema,
   mergeModelParameters,
+  type ConnectionType,
 } from "@nova/model-provider";
 import { connectionProtocol, effectiveModelConnection, validateModelConnection } from "./model-connection.js";
 import { providerConnections, providerConnectionSchema } from "./provider-connections.js";
@@ -87,6 +88,23 @@ export const createUserModelProfileSchema = profileFieldsSchema
 export const updateUserModelProfileSchema = profileFieldsSchema.superRefine(validateProfile);
 type ProfileInput = z.infer<typeof updateUserModelProfileSchema>;
 
+/** 下发给执行机（OpenCode）的模型目录条目：带解密后的凭据，connectionType 按生效连接语义解析。 */
+export type CredentialCatalogEntry = {
+  modelId: string;
+  upstreamName: string;
+  contextWindow: number;
+  maxOutput: number;
+  supportsTools: boolean;
+  supportsImages: boolean;
+  provider: {
+    id: string;
+    name: string;
+    connectionType: ConnectionType;
+    baseUrl: string;
+    credential: string;
+  };
+};
+
 export class UserModelProfilesService {
   private readonly cipher: ReturnType<typeof createCredentialCipher>;
   constructor(
@@ -98,6 +116,32 @@ export class UserModelProfilesService {
   }
   async list(owner: string) {
     return (await this.repository.listVisibleModels(owner)).map((row) => modelDto(row, owner));
+  }
+  /**
+   * OpenCode 下发目录：只保留已配置凭据的模型（执行机直连上游，无密钥的条目无法运行）。
+   * 明文密钥仅在服务端进程内使用，由调用方写入执行机受管配置文件。
+   */
+  async listCredentialCatalog(owner: string): Promise<CredentialCatalogEntry[]> {
+    return (await this.repository.listVisibleModels(owner)).flatMap((row) => {
+      if (!row.provider.credentialCiphertext) return [];
+      return [
+        {
+          modelId: row.model.id,
+          upstreamName: row.model.upstreamName,
+          contextWindow: row.model.contextWindow,
+          maxOutput: row.model.maxOutput,
+          supportsTools: row.model.supportsTools ?? true,
+          supportsImages: row.model.supportsImages,
+          provider: {
+            id: row.provider.id,
+            name: row.provider.name,
+            connectionType: effectiveModelConnection(row.provider, row.model).connectionType,
+            baseUrl: row.provider.baseUrl,
+            credential: this.cipher.decrypt(row.provider.credentialCiphertext),
+          },
+        },
+      ];
+    });
   }
   async validateSelection(id: string | null, owner: string, effort: string | null) {
     if (!id) return;

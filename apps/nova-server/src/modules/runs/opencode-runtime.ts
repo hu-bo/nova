@@ -5,6 +5,7 @@ import { OPENCODE_CAPABILITIES, jsonValueSchema, type JsonValue, type RuntimeEve
 import { skillView } from "../skills/index.js";
 import { OpenCodeAcp, AcpError, type AcpRequestId } from "./opencode-acp.js";
 import { openCodeLocalDirectory, openCodeVersionSchema } from "./opencode-local.js";
+import { OPENCODE_CONFIG_PATH, buildOpenCodeModelConfig, openCodeModelRef } from "./opencode-model-config.js";
 import {
   acpUpdateSchema,
   acpCodeChanges,
@@ -76,7 +77,8 @@ type OpenCodeDependencies = {
   claim: RuntimeDependencies["claim"];
   repository: Pick<RuntimeDependencies["repository"], "load" | "interactionResponse">;
   runnerReader: RuntimeDependencies["runnerReader"];
-  remotes: Pick<RuntimeDependencies["remotes"], "execute" | "withCommand">;
+  models: Pick<RuntimeDependencies["models"], "listCredentialCatalog">;
+  remotes: Pick<RuntimeDependencies["remotes"], "execute" | "withCommand" | "writeManagedFile">;
   logger: Pick<RuntimeDependencies["logger"], "warn">;
 };
 
@@ -190,13 +192,26 @@ export class OpenCodeRuntime implements RuntimeAdapter {
       if (version.exitCode === 127) throw new AcpError("OPENCODE_NOT_INSTALLED");
       if (version.exitCode !== 0 || !openCodeVersionSchema.safeParse(version.stdout).success)
         throw new AcpError("OPENCODE_VERSION_REQUIRED");
+      // 下发 Nova 模型目录到执行机全局配置：OpenCode 会话的可选项与凭据以服务端目录为准（覆盖语义）。
+      // Nova 后端模型行 ID 在这里映射为 OpenCode 引用；旧会话的 free-form 引用原样透传给会话校验。
+      const catalog = await this.deps.models.listCredentialCatalog(owner);
+      const configured = context.checkpoint.configuration.modelId;
+      const selected = catalog.find((entry) => entry.modelId === configured);
+      const modelRef = selected ? openCodeModelRef(selected) : configured;
+      await this.deps.remotes.writeManagedFile(
+        binding.remoteConnectionId,
+        owner,
+        OPENCODE_CONFIG_PATH,
+        buildOpenCodeModelConfig(catalog, modelRef).content,
+        context.signal,
+      );
       return this.deps.remotes.withCommand(
         binding.remoteConnectionId,
         owner,
         binding.canonicalCwd,
         "opencode",
         ["acp"],
-        (channel, cwd) => this.executeSession(command, context, cwd, channel),
+        (channel, cwd) => this.executeSession(command, context, cwd, channel, modelRef),
         this.closing.signal,
         Math.max(1, (prepared.run.deadlineAt?.getTime() ?? Date.now() + 30 * 60000) - Date.now()),
       );
@@ -218,6 +233,7 @@ export class OpenCodeRuntime implements RuntimeAdapter {
     context: RuntimeContext,
     cwd: string,
     channel?: import("ssh2").ClientChannel,
+    modelRef?: string | null,
   ): Promise<RuntimeOutcome> {
     context.signal.throwIfAborted();
     const binding = this.deps.prepared.binding;
@@ -291,7 +307,7 @@ export class OpenCodeRuntime implements RuntimeAdapter {
       await this.expireInteractions();
       return { kind: "completed", state: "failed", reason: "OPENCODE_RUN_INTERRUPTED" };
     }
-    const modelId = context.checkpoint.configuration.modelId;
+    const modelId = modelRef === undefined ? context.checkpoint.configuration.modelId : modelRef;
     if (modelId) {
       const modelOption = session.configOptions?.find((option) => option.category === "model" || option.id === "model");
       if (modelOption) {

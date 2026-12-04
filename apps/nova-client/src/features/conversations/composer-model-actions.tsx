@@ -36,28 +36,13 @@ export function ComposerModelActions({
   ];
   return (
     <div className="nova-model-controls flex min-w-0 flex-wrap items-center gap-1">
-      {ctl.openCode ? (
-        <label className="flex items-center gap-2 text-xs text-muted-foreground">
-          模型
-          <input
-            aria-label="OpenCode 模型"
-            className="w-48 rounded-md border bg-surface px-2 py-1 text-xs"
-            placeholder="默认模型或 provider/model"
-            value={ctl.openCodeModel}
-            maxLength={128}
-            disabled={ctl.sending}
-            onChange={(event) => ctl.setOpenCodeModel(event.target.value)}
-          />
-        </label>
-      ) : (
-        <ModelPicker
-          profiles={ctl.modelProfiles}
-          value={ctl.modelProfileId}
-          onChange={ctl.changeModel}
-          loading={ctl.modelLoading}
-          disabled={ctl.sending}
-        />
-      )}
+      <ModelPicker
+        profiles={ctl.modelProfiles}
+        value={ctl.modelProfileId}
+        onChange={ctl.changeModel}
+        loading={ctl.modelLoading}
+        disabled={ctl.sending}
+      />
       {!ctl.openCode && ctl.reasoningEfforts.length > 0 && (
         <ComposerOptionMenu
           label="推理强度"

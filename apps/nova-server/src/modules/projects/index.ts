@@ -1,7 +1,9 @@
 import { createScope, defineService } from "../../shared/scope.js";
 import { createRunnerReader } from "../runners/index.js";
 import { createRemoteService } from "../remotes/index.js";
+import { createUserModelProfilesService } from "../model-config/index.js";
 import { ProjectBindingService } from "./project-binding.service.js";
+import { ProjectOpenCodeModelsService } from "./project-opencode-models.service.js";
 import { createProjectBindingRepository } from "./project-binding.repository.js";
 import type { FastifyInstance } from "fastify";
 import { createProjectRepository } from "./project.repository.js";
@@ -11,7 +13,18 @@ export async function projectsModule(app: FastifyInstance): Promise<void> {
   const service = createScope(app.db).get(
     defineService({ repository: createProjectRepository(app.db) }, ({ repository }) => new ProjectService(repository)),
   );
-  await app.register(async (scope) => projectRoutes(scope, service, createProjectBindingService(app)), {
+  const bindingService = createProjectBindingService(app);
+  const openCodeModels = createScope(app.db).get(
+    defineService(
+      {
+        bindings: bindingService,
+        models: createUserModelProfilesService(app),
+        remotes: createRemoteService(app),
+      },
+      ({ bindings, models, remotes }) => new ProjectOpenCodeModelsService(bindings, models, remotes),
+    ),
+  );
+  await app.register(async (scope) => projectRoutes(scope, service, bindingService, openCodeModels), {
     prefix: "/projects",
   });
 }
